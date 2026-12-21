@@ -153,6 +153,28 @@ public sealed class PetBrainTests
     }
 
     [Fact]
+    public void Dragging_APetFacingRight_StillTrailsBehindTheCursor()
+    {
+        // A pet facing right is drawn mirrored, so it needs the opposite swing frame for its body to trail behind.
+        var world = Plain();
+        PetBrain? pet = null;
+        for (var seed = 1; seed < 200 && pet is null; seed++)
+        {
+            var p = Pet(seed);
+            p.Spawn(900, 900);
+            for (var i = 0; i < 1500 && p.Facing < 0; i++) p.Step(world);
+            if (p.Facing > 0 && p.State is not (PetState.Fall or PetState.Thrown)) pet = p;
+        }
+        Assert.NotNull(pet);
+        pet!.BeginDrag(300, 400);
+        for (var i = 0; i < 6; i++) { pet.DragTo(300 + 40 * (i + 1), 400); pet.Step(world); }   // moving right, fast
+        Assert.True(pet.Mirrored);
+        Assert.Contains(pet.Frame, new[] { 8, 10 });             // mirrored: the body hangs to the left, behind the cursor
+        for (var i = 0; i < 6; i++) { pet.DragTo(540 - 40 * (i + 1), 400); pet.Step(world); }   // moving left, fast
+        Assert.Contains(pet.Frame, new[] { 7, 9 });
+    }
+
+    [Fact]
     public void ReleasedPet_IsThrownWithTheReleaseVelocity_AndLands()
     {
         var world = Plain();

@@ -1005,9 +1005,15 @@ public sealed class PetBrain
 
     private Pose[] Held(double smoothVx)
     {
-        var frame = _a.Pinched(-smoothVx * 4 / _ps, 0);   // the body trails behind the cursor's motion
-        if (_standFrames.Contains(frame)) frame = _hangFrame;
         var st = _a.Stand[0];
+        // A Petdex pet has no swing frames to show the motion with, so it turns to face the way it is carried.
+        if (_profile.Petdex && Math.Abs(smoothVx) > 2 * _ps) Facing = Math.Sign(smoothVx);
+        // The body trails behind the cursor's motion. The swing frames are drawn for a pet facing left; a pet drawn mirrored
+        // (facing right) needs the opposite frame, or its body would swing ahead of the cursor instead of behind it.
+        var trail = -smoothVx * 4 / _ps;
+        if ((Facing > 0) ^ st.Mirror) trail = -trail;
+        var frame = _a.Pinched(trail, 0);
+        if (_standFrames.Contains(frame)) frame = _hangFrame;
         return [new Pose(frame, 5, st.AnchorX, st.AnchorY, 0, 0, st.Mirror)];
     }
 
