@@ -336,17 +336,18 @@ export function createMockHost(post) {
       return { imported: [clone(pack)], rejected: [] };
     },
 
-    // The real host opens one window with a Petdex tab and a shimeji.org tab. The mock just pretends one pet was fetched
-    // from the site asked for (no real art).
+    // The real host opens one window with a Petdex tab, a shimeji.org tab and (dev / before launch: only with a test
+    // catalogue) a Hanami Shimeji tab. The mock just pretends one pet was fetched from the site asked for (no real art).
     openBrowser: async ({ site } = {}) => {
       await sleep(300);
       const n = state.petPacks.length + 1;
-      const shimeji = site === "shimeji";
-      const fill = shimeji ? "#c9a6f4" : "#9ec9f4";
+      const shimeji = site === "shimeji" || site === "hanami-shimeji";
+      const label = site === "hanami-shimeji" ? "Hanami Shimeji" : shimeji ? "shimeji.org" : "Petdex";
+      const fill = site === "hanami-shimeji" ? "#f4a6c9" : shimeji ? "#c9a6f4" : "#9ec9f4";
       const preview = `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="34" r="22" fill="${fill}"/><circle cx="24" cy="30" r="3"/><circle cx="40" cy="30" r="3"/></svg>`)}`;
       state.petPacks.push({ id: `pet-mock${n}`, name: `${shimeji ? "Shimeji" : "Petdex"} pet ${n}`, preview, frames: shimeji ? 46 : 57, sizeBytes: shimeji ? 2_100_000 : 380_000,
         frameWidth: shimeji ? 128 : 192, frameHeight: shimeji ? 128 : 208,
-        capabilities: { climb: true, ceiling: shimeji, sit: true, sleep: true }, kind: shimeji ? "shimeji" : "petdex", credit: shimeji ? "by someone · shimeji.org" : "by someone · Petdex" });
+        capabilities: { climb: true, ceiling: shimeji, sit: true, sleep: true }, kind: shimeji ? "shimeji" : "petdex", credit: `by someone · ${label}` });
       emitState();
       return snapshot();
     },

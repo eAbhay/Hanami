@@ -378,7 +378,7 @@ public sealed class PetLibrary
             CreditFor(m));
     }
 
-    /// <summary>"by &lt;name&gt; · Petdex" or "· shimeji.org" for a pack downloaded from one of them, "Shimeji bundle" for a bundle, else null.</summary>
+    /// <summary>"by &lt;name&gt; · Petdex", "· shimeji.org" or "· Hanami Shimeji" for a pack downloaded from one of them, "Shimeji bundle" for a bundle, else null.</summary>
     private static string? CreditFor(PetPackManifest m)
     {
         if (m.Source is { } src && SiteLabels.TryGetValue(src.Site, out var label))
@@ -386,7 +386,7 @@ public sealed class PetLibrary
         return m.Kind == PetPackManifest.KindBundle ? "Shimeji bundle" : null;
     }
 
-    private static readonly Dictionary<string, string> SiteLabels = new() { ["petdex"] = "Petdex", ["shimeji.org"] = "shimeji.org" };
+    private static readonly Dictionary<string, string> SiteLabels = new() { ["petdex"] = "Petdex", ["shimeji.org"] = "shimeji.org", [HanamiShimejiSource.Site] = HanamiShimejiSource.Title };
 
     /// <summary>Records where a pack was downloaded from (so it is credited and the browse window can say "Added").</summary>
     public PetPackManifest SetSource(PetPackManifest m, PetSource source)

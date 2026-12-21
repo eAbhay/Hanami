@@ -160,7 +160,7 @@ Events: host posts `{event: "<name>", data}`.
 | `setLook` | `{wallpaperId, desktop?: {effectPreset?: PresetId}, screensaver?: {effectPreset?: PresetId \| null, clock?: Partial<ClockSettings>}}` — merged into that wallpaper's look (created if missing); `screensaver.effectPreset: null` = same as desktop | `State` |
 | `setEffectTuning` | `{preset: PresetId, tuning: Partial<EffectTuning> \| null, wallpaperId?: string, target?: "desktop" \| "screensaver"}` — with `wallpaperId` it edits that look's tuning of the preset (`target` `screensaver` while the screensaver effect is "same as desktop" edits the desktop tuning, since they are shared); without it the effect defaults. `tuning: null` resets that level | `State` |
 | `importMedia` | – (host opens a file dialog, multi-select, copies files into the library) | `{imported: WallpaperInfo[]}` or `{cancelled: true}` |
-| `openBrowser` | `{site?: "petdex" \| "shimeji"}` (opens the browse window, see "Browsing Petdex" and "Browsing shimeji.org": one window with a tab for each site; a second call brings the open one to the front and selects the tab; without `site` the tab used last) | `State` |
+| `openBrowser` | `{site?: "petdex" \| "shimeji" \| "hanami-shimeji"}` (opens the browse window, see "Browsing Petdex", "Browsing shimeji.org" and "Browsing Hanami Shimeji": one window with a tab for each site; a second call brings the open one to the front and selects the tab; without `site`, or with `"hanami-shimeji"` while that tab is hidden, the tab used last) | `State` |
 | `importDropped` | – plus the dropped files, which are **not** in `params`: the page sends the message with `chrome.webview.postMessageWithAdditionalObjects(msg, files)` and the host reads each `CoreWebView2File.Path` from the message's additional objects, so a page can never name a path itself (an `importDropped` without objects imports nothing). Each item is sorted by `Core/DropClassifier`: a photo or video (`Library.ImageExtensions` / `VideoExtensions`) is copied into the library like `importMedia`; a `.zip` or folder holding a Petdex `pet.json` or Shimeji `shime<N>.png` images goes through the pet import (`importPet`); anything else is rejected with a reason. Refused with an error while another import is running (this, `importMedia` or `importPet`) | `{wallpapers: number, pets: number, rejected: {name: string, reason: string}[]}` |
 | `renameWallpaper` | `{id, name}` | `State` |
 | `deleteWallpaper` | `{id}` (never builtin) | `State` |
@@ -198,7 +198,7 @@ type PetPackInfo = {
   sizeBytes: number; frameWidth: number; frameHeight: number;
   capabilities: { climb: boolean; ceiling: boolean; sit: boolean; sleep: boolean };   // from which frames exist (Shimeji); a Petdex pack states them (`abilities`)
   kind: "shimeji" | "petdex" | "bundle";
-  credit: string | null;        // "by <submittedBy> · Petdex" for a pack downloaded from Petdex, "Shimeji bundle" for a bundle, else null
+  credit: string | null;        // "by <submittedBy> · Petdex" / "· shimeji.org" / "· Hanami Shimeji" for a downloaded pack, "Shimeji bundle" for a bundle, else null
 };
 // Shimeji image sets: import accepts only shime<N>.png (N 1–46) found in the chosen folder, its img/, one level deeper or img/<Name>
 // (a zip may hold several characters: each becomes its own pack, named after its folder). Required: shime1–10
@@ -580,7 +580,7 @@ at 25 Hz (`ShimejiFrames.TickRate`), and uses the frame table in `ShimejiFrames`
 
 ### Browsing Petdex
 
-The Pets tab's "Browse" button opens `App/BrowseWindow`: one native window with a tab for each site (Petdex, shimeji.org; a tab's browser
+The Pets tab's "Browse" button opens `App/BrowseWindow`: one native window with a tab for each site (Petdex, shimeji.org, Hanami Shimeji; a tab's browser
 starts the first time it is shown). Each tab is a `BrowseView`: a toolbar with Back, Forward, Reload, the page title and a primary
 "Get pet" button, above a WebView2, showing the real petdex.dev (this section) or shimeji.org (the next). It is built so a wallpaper site can plug in later:
 a `BrowseSource` gives the start URL, `AllowHost`, `ItemFromUrl(url)` (null when the page isn't an item), `ItemFromDownload`,
@@ -616,6 +616,71 @@ runs in every page of the site (`BrowseSource.PageScript`) and hides the listing
 If the page doesn't start a download within 15 seconds of the dialog's button (the script waits that long for it), or the download itself doesn't start within two
 minutes (for example while it waits for a human check) the window says so. Downloads that aren't on an item page, or that the
 source doesn't take, are cancelled as in the Petdex window.
+
+### Browsing Hanami Shimeji
+
+The third tab browses the Hanami Shimeji catalogue (the companion repo `eAbhay/Hanami-Shimeji`: Shimeji packs made for
+Hanami, each with author, character/source, licence basis and attribution). **The tab is a page of Hanami's own**
+(`web/shimeji/`), not the catalogue's website, served to the tab's locked-down `BrowseView` on the made-up host
+`https://shimeji.hanami/` by `BrowseSource.Serve` (WebView2 `WebResourceRequested`; nothing else of Hanami's: no bridge, no
+`app.hanami`/`library.hanami`, the same browse profile, permissions denied). The page may navigate only on that host; links
+elsewhere (an author's page) open in the default browser. The host fetches and checks everything the page sees:
+
+| Path on `shimeji.hanami` | Served |
+|---|---|
+| `/`, `/shimeji.css`, `/shimeji.js` | `web/shimeji/` files, with `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'` |
+| `/catalog.json` (`?refresh=1` fetches the catalogue again) | `{packs: ShimejiPackView[], source: "remote" \| "local"}`, or status 502 `{error}` when the catalogue can't be read |
+| `/preview/<slug>/<image\|animation\|contactSheet>` | that preview's bytes when they are a PNG, GIF, WebP or JPEG of at most 8 MB, else 404 |
+| `/get/<slug>` | never loaded: a navigation there is cancelled and runs the toolbar's Get for that pack (`BrowseSource.ItemFromGetUrl`) |
+
+```ts
+type ShimejiPackView = {
+  slug: string; name: string; description: string; version: string;
+  author: { name: string; url: string | null };        // url: https only
+  character: { name: string; source: string; rightsHolder: string; original: boolean };
+  licence: { name: string; basis: "original" | "permission" | "open-licence" | "fan-work-policy" | "public-domain"; url: string | null };
+  attribution: string; frameWidth: number; frameHeight: number; frames: number[];
+  capabilities: { climb: boolean; ceiling: boolean; sit: boolean; sleep: boolean };
+  previews: { image: string; animation: string | null; contactSheet: string | null };   // /preview/<slug>/<kind> paths
+  sizeBytes: number; tags: string[]; publishedAt: string; updatedAt: string | null;
+  added: boolean;                                       // a pack in the library has source {site: "hanami-shimeji", slug}
+};
+```
+
+The page lists packs as cards (animated preview, falling back to the still, then to a blank tile; name, author,
+character · source, capability badges, version, size, "Added"). A pack page is `https://shimeji.hanami/#pack=<slug>`
+(`HanamiShimejiSource.ItemFromUrl` gives the slug there and null elsewhere; the toolbar's "Get pet" works there and says
+"Added" once a pack's `source.slug` matches): bigger animated preview, still, contact sheet, description, author,
+character/rights holder, licence and attribution, frame size/count, version, size and its own "Add to Hanami" button
+(`/get/<slug>`). After a Get the host runs `window.hanamiAfterGet({ok, message})` in the page so it refreshes "Added".
+
+**The catalogue** is `data/catalog.json` of that repo (`schemaVersion` 1, `{generatedAt, packs: Pack[]}` per its
+`schemas/catalog.schema.json`), fetched from `HanamiShimejiSource.CatalogUrl`
+(`https://raw.githubusercontent.com/eAbhay/Hanami-Shimeji/main/data/catalog.json`) once per browse window (Retry and
+`?refresh=1` fetch it again). It is untrusted input (`HanamiShimejiSource.ParseCatalog`): at most 2 MB and 500 packs; a pack
+is dropped unless it has a valid slug (`^[a-z0-9]+(-[a-z0-9]+)*$`, ≤ 80), name, author name, character name/source/rights
+holder, licence name and known basis, attribution, version, frame size 64–1024, frame numbers 1–46 including 1–10, a
+64-hex `sha256`, `sizeBytes` 1 B–40 MB and an allowed https download address; text is trimmed, stripped of control
+characters and capped at the schema's lengths; unknown fields are ignored. Relative preview addresses are resolved against
+the catalogue's own address. **Allowed addresses** (catalogue, previews, downloads): https on `raw.githubusercontent.com`
+or `github.com` under `/eAbhay/Hanami-Shimeji/`, or `eabhay.github.io` under `/Hanami-Shimeji/`; redirects are followed by
+hand (at most 5) and each hop must be one of those or GitHub's release file hosts (`objects.githubusercontent.com`,
+`release-assets.githubusercontent.com`).
+
+**Getting a pack** (`HanamiShimejiClient.DownloadPackAsync`): the pack must still be in the catalogue (else "no longer in
+the catalogue"); a 404/410 download says it is no longer available; the ZIP is read into memory with a cap of the
+catalogue's `sizeBytes` (header and stream; more is "larger than the catalogue says" and stops); its SHA-256 must equal
+the catalogue's (else nothing is written); only then it goes to a temp file and through `PetPackReader.ImportZip`
+(Shimeji-ee `img/<Name>/shime<N>.png` plus `hanami-pet.json`; entry paths never used to write files). It must yield
+exactly one pack with nothing rejected, else whatever was added is deleted again (no partial imports). The pack is named
+after the catalogue's `name`, gets `source: {site: "hanami-shimeji", slug, submittedBy: <author.name>}` and shows "by
+<author> · Hanami Shimeji" on the Pets tab; the temp file is deleted.
+
+**Not public yet.** While `HanamiShimejiSource.Launched` is false the tab shows only in dev mode (`--dev`) or when
+`HANAMI_SHIMEJI_CATALOG` is set. That variable overrides the catalogue for testing: an https address (still allowlisted)
+or a local `catalog.json` path; with a local file every preview and download address is read from the file of the same
+name (its last path segment) in that file's folder instead, so a folder holding `catalog.json`, the release ZIP and the
+previews mirrors a release. The same checks (caps, SHA-256, import) apply.
 
 ### Install registration and uninstall
 

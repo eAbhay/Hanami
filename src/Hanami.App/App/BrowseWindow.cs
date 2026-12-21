@@ -49,6 +49,23 @@ public sealed class BrowseSource
     public long MaxDownloadBytes { get; init; } = 40L * 1024 * 1024;
     /// <summary>Adds the downloaded file (item, temporary file, the page, progress); returns the message to show. The file is deleted afterwards.</summary>
     public Func<string, string, IBrowsePage, IProgress<string>, Task<string>>? ImportDownloadAsync { get; init; }
+
+    /// <summary>
+    /// For a page of Hanami's own (Hanami Shimeji): a made-up host whose every request <see cref="ServeAsync"/> answers, so
+    /// nothing on it touches the network or a folder of Hanami's. The page still gets no bridge.
+    /// </summary>
+    public string? ServedHost { get; init; }
+    public Func<Uri, Task<BrowseResponse>>? ServeAsync { get; init; }
+    /// <summary>A link of the page that means "get this item" (the page's own button): the navigation is cancelled and runs <see cref="GetAsync"/>.</summary>
+    public Func<Uri, string?>? ItemFromGetUrl { get; init; }
+    /// <summary>A script run in the page after a Get ends (whether it worked, the message shown), so the page can update itself.</summary>
+    public Func<bool, string, string>? AfterGetScript { get; init; }
+}
+
+/// <summary>An answer for <see cref="BrowseSource.ServeAsync"/>.</summary>
+public sealed record BrowseResponse(int Status, string ContentType, byte[] Body)
+{
+    public static BrowseResponse NotFound() => new(404, "text/plain; charset=utf-8", "Not found"u8.ToArray());
 }
 
 /// <summary>What a source may ask of the page it is browsing.</summary>
@@ -115,9 +132,15 @@ public sealed class BrowseView : DockPanel, IBrowsePage
 
     private static Button Tool(string glyph, string tip) => new() { Content = glyph, ToolTip = tip, Width = 34, Margin = new Thickness(0, 0, 4, 0), Padding = new Thickness(0, 4, 0, 4), IsEnabled = false };
 
-    private static async Task<CoreWebView2Environment> EnvAsync() =>
-        _env ??= await CoreWebView2Environment.CreateAsync(null, Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hanami", "WebView2-Browse"));
+    /// <summary>The browse profile's environment. Dev only: with HANAMI_DEBUG_PORT set, its DevTools listen on that port + 1 (docs/TESTING.md).</summary>
+    private static async Task<CoreWebView2Environment> EnvAsync(bool dev)
+    {
+        if (_env is not null) return _env;
+        var options = dev && int.TryParse(Environment.GetEnvironmentVariable("HANAMI_DEBUG_PORT"), out var port)
+            ? new CoreWebView2EnvironmentOptions($"--remote-debugging-port={port + 1}") : null;
+        return _env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hanami", "WebView2-Browse"), options);
+    }
 
     private bool _started;
 
@@ -128,7 +151,7 @@ public sealed class BrowseView : DockPanel, IBrowsePage
         _started = true;
         try
         {
-            await _web.EnsureCoreWebView2Async(await EnvAsync());
+            await _web.EnsureCoreWebView2Async(await EnvAsync(_dev));
         }
         catch (Exception ex)
         {
@@ -148,8 +171,34 @@ public sealed class BrowseView : DockPanel, IBrowsePage
         s.IsGeneralAutofillEnabled = false;
         s.IsPasswordAutosaveEnabled = false;
 
+        if (_source is { ServedHost: { } servedHost, ServeAsync: { } serve })
+        {
+            core.AddWebResourceRequestedFilter($"https://{servedHost}/*", CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested += async (_, e) =>
+            {
+                if (!Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var u) || !u.Host.Equals(servedHost, StringComparison.OrdinalIgnoreCase)) return;
+                using var deferral = e.GetDeferral();
+                BrowseResponse r;
+                try { r = e.Request.Method == "GET" ? await serve(u) : BrowseResponse.NotFound(); }
+                catch (Exception ex)
+                {
+                    Log.Warn($"{_source.Title}: serving {u.AbsolutePath} failed: {ex.Message}");
+                    r = new BrowseResponse(500, "text/plain; charset=utf-8", "Error"u8.ToArray());
+                }
+                var headers = $"Content-Type: {r.ContentType}\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n" +
+                    "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+                e.Response = core.Environment.CreateWebResourceResponse(new MemoryStream(r.Body), r.Status, r.Status == 200 ? "OK" : "Error", headers);
+            };
+        }
+
         core.NavigationStarting += (_, e) =>
         {
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var nav) && _source.ItemFromGetUrl?.Invoke(nav) is { } wanted)
+            {
+                e.Cancel = true;
+                if (_source.GetAsync is not null) _ = GetAsync(wanted);
+                return;
+            }
             if (IsAllowed(e.Uri, frame: false)) return;
             Log.Info($"{_source.Title}: not opened here, sent to the default browser: {HostOf(e.Uri)}");
             e.Cancel = true;
@@ -346,9 +395,11 @@ public sealed class BrowseView : DockPanel, IBrowsePage
         _busy = true;
         RefreshUi();
         _status.Text = "Getting…";
+        var ok = false;
         try
         {
             _status.Text = await _source.GetAsync!(item, new Progress<string>(t => _status.Text = t));
+            ok = true;
         }
         catch (Exception ex)
         {
@@ -360,11 +411,12 @@ public sealed class BrowseView : DockPanel, IBrowsePage
             _busy = false;
             RefreshUi();
         }
+        if (_source.AfterGetScript is { } after) await ScriptAsync(after(ok, _status.Text));
     }
 }
 
 /// <summary>
-/// The browse window: a tab for each site (Petdex, shimeji.org), each a locked-down <see cref="BrowseView"/> started the first time
+/// The browse window: a tab for each site (Petdex, shimeji.org, Hanami Shimeji), each a locked-down <see cref="BrowseView"/> started the first time
 /// its tab is shown. One window at a time; the host brings it to the front and selects a tab when asked again.
 /// </summary>
 public sealed class BrowseWindow : Window

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hanami Shimeji</title>
+  <link rel="stylesheet" href="/shimeji.css">
+  <script type="module" src="/shimeji.js"></script>
+</head>
+<body>
+  <!-- Served by the Hanami host on https://shimeji.hanami/ inside the browse window (see docs/CONTRACTS.md,
+       "Browsing Hanami Shimeji"). Everything it shows comes from /catalog.json and /preview/…, already checked by the host. -->
+  <header class="top">
+    <div class="brand">
+      <h1>Hanami Shimeji</h1>
+      <p class="tagline">Desktop pets made for Hanami. Pick one to see it move, then add it.</p>
+    </div>
+    <div class="tools">
+      <span class="chip local" id="local" hidden>Local test catalogue</span>
+      <input id="search" type="search" placeholder="Search packs, characters, tags" aria-label="Search packs" autocomplete="off">
+    </div>
+  </header>
+  <main id="view" aria-live="polite"></main>
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

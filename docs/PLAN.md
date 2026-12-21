@@ -208,7 +208,20 @@ Notes: P6.1 and P6.3 done on 25 Nov 2026 (README pets section rewritten, `docs/i
 - Browse pets with no network (the window should say it can't reach the site), and the sites' sign-in pages (never tried).
 - A real Shimeji pack through drag and drop.
 
+## Round 13 — Hanami Shimeji catalogue in the browse window (dev only until launch)
 
+The companion repo `eAbhay/Hanami-Shimeji` (private) publishes `data/catalog.json` and pack ZIPs as GitHub Release assets.
+Contract: its `docs/HANAMI-INTEGRATION.md` and our CONTRACTS "Browsing Hanami Shimeji". First pack: `omen-cat` 1.0.0.
+
+### Phase H1 — Browse, preview, verified download
+
+- [x] H1.1 CONTRACTS first: `openBrowser` site `"hanami-shimeji"`, the credit label, a "Browsing Hanami Shimeji" section.
+- [x] H1.2 `Core/Pets/HanamiShimejiSource.cs` (allowlist, page addresses, `ParseCatalog` as untrusted input, checksum, page view) and `HanamiShimejiClient.cs` (manual redirects, caps, local mirror via `HANAMI_SHIMEJI_CATALOG`, SHA-256 before writing).
+- [x] H1.3 Third `BrowseSource`, a page of Hanami's own (`web/shimeji/`) served on `https://shimeji.hanami/` through new generic `BrowseSource.ServedHost/ServeAsync/ItemFromGetUrl/AfterGetScript`; import through `PetPackReader.ImportZip`, exactly one pack or roll back; credit "by <author> · Hanami Shimeji".
+- [x] H1.4 Tests (`HanamiShimejiSourceTests`) and a dev-app run against a local mirror of the omen-cat release.
+- [ ] H1.5 **At launch (owner's call):** release published, repo public → set `HanamiShimejiSource.Launched = true`, check `CatalogUrl` (raw.githubusercontent.com on `main`) still holds, try the real download once, README credit line, CHANGELOG.
+
+Notes: built 21 Dec 2026 against catalogue commit 89901f0 (tag `omen-cat-v1.0.0`: previews moved to release assets, CI rebuilds the ZIP and checks the SHA). **The published SHA reproduces** (e2665ace…), but only with Linux ZIP headers: `build_pack.py` run on Windows gives the same bytes except `create_system`, so a Windows rebuild never matches; the catalogue repo should set `info.create_system = 3`. **Checked in the dev app** with `HANAMI_SHIMEJI_CATALOG` = a folder holding catalog.json, Omen-Cat.zip and the previews: list, GIF and still previews, detail with contact sheet, Add → checksum OK → one pack "Omen Cat" with anchors intact (ceiling 128,8; sitDangle 188/182; wall x 24), credit on the Pets tab, "Added" on the page; wrong checksum, ZIP bigger than stated, missing ZIP, pack removed and missing catalogue all fail cleanly (no pack, no temp file); Petdex and shimeji.org tabs still load. The browse profile's DevTools listen on `HANAMI_DEBUG_PORT + 1` in dev. **Not checked:** the real GitHub download/redirect chain (release not published; covered by fake-network tests only), and the pet's walk/wall/ceiling/windowsill-sit/sleep on screen: the laptop was on battery, where pets freeze (power mode Paused), so a 4-minute watch only showed it frozen at its spawn point at a constant 161×161 (every frame is drawn at one per-pet scale, so anchors move the window but never resize it). Check those on AC power.
 
 ## Round 10 — settings tabs reorganised
 
