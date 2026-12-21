@@ -77,6 +77,17 @@ public sealed class PetSizeTests : IDisposable
         Set(5, 2, PetdexLayout.AlphaThreshold);         // a faint halo above doesn't count
         Assert.Equal(20, PetSize.VisibleHeight(px, 20, 40));
         Assert.Equal(0, PetSize.VisibleHeight(new byte[20 * 40 * 4], 20, 40));
+        Assert.Equal(10, PetSize.VisibleTop(px, 20, 40));
+        Assert.Equal(-1, PetSize.VisibleTop(new byte[20 * 40 * 4], 20, 40));
+    }
+
+    [Fact]
+    public void HoldY_IsJustInsideTheHighestTopOfTheCarriedFrames()
+    {
+        Assert.Equal(6 + 5, PetSize.HoldY([12, 6, -1, 9], 128));     // 4% of 128 = 5 px into the head; a blank frame is ignored
+        Assert.Equal(20 + 10, PetSize.HoldY([20, 24], 256));         // a 256 px frame: 10 px in
+        Assert.Equal(0 + 2, PetSize.HoldY([0], 32));                 // at least 2 px in
+        Assert.Equal(-1, PetSize.HoldY([-1, -1], 128));              // nothing measured: the caller falls back
     }
 
     [Fact]

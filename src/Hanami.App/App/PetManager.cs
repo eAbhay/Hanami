@@ -22,6 +22,33 @@ internal sealed class PetFrames
     public bool IsPetdex { get; init; }
     /// <summary>Visible height of the stand frame in image pixels (0 = unknown); see <see cref="PetSize"/>.</summary>
     public int StandHeight { get; init; }
+    /// <summary>Where the cursor holds the pet when it is carried, in image pixels from the frame's top (-1 = unknown); see <see cref="PetSize.HoldY"/>.</summary>
+    public int HoldY { get; init; } = -1;
+
+    /// <summary>
+    /// How far below the cursor the pet's feet hang while it is carried, in screen px at scale <paramref name="ps"/>: from
+    /// the hold point down to the standing anchor (the feet), so the cursor holds the top of the pet, not its feet.
+    /// </summary>
+    public double HoldOffset(double ps)
+    {
+        var st = Anims.Stand[0];
+        var feet = Anims.ImagePixels ? st.AnchorY : st.AnchorY * Height / 128.0;
+        var hold = HoldY >= 0 ? HoldY : Height * 8 / 128.0;   // unmeasured: where Shimeji-ee holds a pet, 8 px into a 128 px frame
+        return Math.Max(0, feet - hold) * ps;
+    }
+
+    private static int TopOf(BitmapSource image)
+    {
+        try
+        {
+            var converted = new FormatConvertedBitmap(image, System.Windows.Media.PixelFormats.Bgra32, null, 0);
+            var (w, h) = (converted.PixelWidth, converted.PixelHeight);
+            var pixels = new byte[w * h * 4];
+            converted.CopyPixels(pixels, w * 4, 0);
+            return PetSize.VisibleTop(pixels, w, h);
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or ArgumentException) { return -1; }
+    }
 
     public static PetFrames? Load(PetLibrary library, string packId)
     {
@@ -45,7 +72,9 @@ internal sealed class PetFrames
             catch (Exception ex) when (ex is IOException or NotSupportedException or FileFormatException) { }
         }
         if (!images.ContainsKey(1)) return null;
-        return new PetFrames { Images = images, Set = images.Keys.ToHashSet(), Width = manifest.FrameWidth, Height = manifest.FrameHeight, Caps = manifest.CapabilitiesFor(images.Keys.ToList()), Anims = manifest.Animations(), IsPetdex = manifest.IsExplicit, StandHeight = manifest.StandHeight };
+        var anims = manifest.Animations();
+        var holdY = PetSize.HoldY(anims.Swing.Distinct().Select(n => images.TryGetValue(n, out var img) ? TopOf(img) : -1), manifest.FrameHeight);
+        return new PetFrames { Images = images, Set = images.Keys.ToHashSet(), Width = manifest.FrameWidth, Height = manifest.FrameHeight, Caps = manifest.CapabilitiesFor(images.Keys.ToList()), Anims = anims, IsPetdex = manifest.IsExplicit, StandHeight = manifest.StandHeight, HoldY = holdY };
     }
 }
 
@@ -180,7 +209,7 @@ public sealed class PetManager : IDisposable
         pet.Ps = PetSize.ScaleFor(pet.Frames.StandHeight, settings.Scale, ScaleAt(x ?? 0, y ?? 0));
         pet.Activity = settings.Activity;
         pet.Brain = new PetBrain(new PetProfile(pet.Frames.Caps, pet.Frames.Set, pet.Ps, settings.Activity, pet.Frames.Anims,
-            BodyHeight: pet.Frames.Height * pet.Ps * 0.85, Petdex: pet.Frames.IsPetdex), new Random(_rng.Next()));
+            BodyHeight: pet.Frames.Height * pet.Ps * 0.85, Petdex: pet.Frames.IsPetdex, HoldOffset: pet.Frames.HoldOffset(pet.Ps)), new Random(_rng.Next()));
         pet.Brain.Stay = pet.Stay;
         if (pet.Follow) pet.Brain.SetFollowCursor(true);
         pet.Stroking = false;

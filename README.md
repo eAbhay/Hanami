@@ -45,8 +45,8 @@ install, copies itself there and lives in the tray. See [Install](#install) for 
 - **Desktop pets.** Little companions that walk along the taskbar and the tops of your windows, up to 8 at a time. On the Pets tab:
   - **Browse pets** opens Petdex and shimeji.org inside Hanami (two tabs), and **Get pet** on a pet's page adds it to your library, credited to
     its artist. You can also press the site's own Download button, on a pet's page or on a list card. The shimeji.org tab hides the sets made for phones.
-    A third tab, **Hanami Shimeji**, lists packs made for Hanami (animated preview, every frame, author and rights notes); Hanami checks each download
-    against the catalogue's checksum before adding it. It appears once that catalogue is public (developers: see `docs/TESTING.md`).
+    Another tab, **Hanami Shimeji**, lists packs made for Hanami (animated preview, every frame, author and rights notes); Hanami checks each download
+    against the catalogue's checksum before adding it. It will appear as the first tab once that catalogue is public (developers: see `docs/TESTING.md`).
   - **Import** takes a `.zip` or a folder, and you can also **drop** photos, videos, pet zips and folders anywhere on the settings window: Hanami sorts them itself.
   - Formats: **Petdex** pets (a `pet.json` and a sprite sheet), **shimeji.org** bundles (`manifest.json`, `animation.json` and numbered sprites, for computers or phones),
     and classic **Shimeji-ee** image sets (`shime1.png … shime46.png`, even when a pack's frames differ a little in size). Frame meanings come from the pack's own
@@ -56,7 +56,7 @@ install, copies itself there and lives in the tray. See [Install](#install) for 
     ("by <artist> · Petdex", "· shimeji.org" or "· Hanami Shimeji") on the Pets tab and carries it in exported packs.
   - Every pet is drawn about the same height, whatever the size of its art; the Size slider scales them all (50% to 200%).
 - **What pets do.** They climb window sides and screen edges, fall when a window moves away (with a startled hop), come over to your cursor now and then, and can be
-  picked up and thrown or set down: let go gently on a window's title bar, the taskbar, a screen edge or the top of the screen and they sit or hang there for a while.
+  picked up (they dangle from the cursor by the top of the head) and thrown or set down: let go gently on a window's title bar, the taskbar, a screen edge or the top of the screen and they sit or hang there for a while.
   They hop up to windows that block their way, get shaken off a window you shake, say hello to each other, and like being stroked (rest the cursor on one) or clicked.
   Right-click: Sit / Sleep / Stay here / Follow me / Hide pets. They never move or resize your windows, hide while a fullscreen app or the screensaver is up, and freeze
   when the power rules pause Hanami. Size, activity (calm / normal / lively), "climb windows" and "play together" are on the Pets tab, which also has the Show pets

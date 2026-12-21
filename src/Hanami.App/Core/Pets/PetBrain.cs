@@ -19,9 +19,11 @@ public readonly record struct MeetPlan(MeetKind Kind, int Ticks);
 /// <summary>
 /// How a pet behaves: from the pack (what its frames allow) and the settings. <paramref name="BodyHeight"/> is the pet's
 /// height in physical px (0 = 128 px at the pixel scale); it decides what is "in the way" and how far a jump reaches.
+/// <paramref name="HoldOffset"/> is how far below the cursor the feet hang while the pet is carried, in physical px, so the
+/// cursor holds the top of the pet (0 = the cursor holds the feet).
 /// </summary>
 public sealed record PetProfile(PetCapabilities Caps, IReadOnlySet<int> Frames, double PixelScale, string Activity = "normal",
-    PetAnimations? Animations = null, double BodyHeight = 0, bool Petdex = false);
+    PetAnimations? Animations = null, double BodyHeight = 0, bool Petdex = false, double HoldOffset = 0);
 
 /// <summary>
 /// One pet's state machine and physics, in physical screen pixels, stepped at a fixed 25 Hz
@@ -36,6 +38,10 @@ public sealed class PetBrain
     private readonly double _ps;
     private readonly PetAnimations _a;
     private readonly Pose[] _reactPoses;
+    private readonly HashSet<int> _standFrames;
+    private readonly int _hangFrame;            // shown while carried in place of a standing frame
+    private readonly Pose[] _heldStill;         // the resist animation without standing frames: carried and held still
+    private readonly double _holdOffset;        // feet below the cursor while carried, px
 
     private Pose[] _anim = ShimejiFrames.Stand;   // replaced in the constructor
     private int _animIndex, _animTicks;
@@ -138,6 +144,12 @@ public sealed class PetBrain
         Pose At(int frame, int ticks) => new(frame, ticks, st.AnchorX, st.AnchorY, 0, 0, st.Mirror);
         // A click: the swing frames for Shimeji; a Petdex pet waves.
         _reactPoses = profile.Petdex ? _a.Wave : [At(sw[0], 5), At(sw[1], 5), At(sw[2], 5), At(sw[3], 5), At(sw[4], 5), At(sw[2], 8)];
+        // While carried the pet never shows its standing image (Shimeji-ee's centre swing frame and its resting struggle
+        // frame are shime1, which looks like it let go and stood up in mid-air): it hangs on the first struggle frame instead.
+        _standFrames = _a.Stand.Select(p => p.Frame).ToHashSet();
+        _hangFrame = _a.Resist.Select(p => p.Frame).FirstOrDefault(f => !_standFrames.Contains(f), sw[2]);
+        _heldStill = _a.Resist.Select(p => _standFrames.Contains(p.Frame) && !_standFrames.Contains(_hangFrame) ? p with { Frame = _hangFrame } : p).ToArray();
+        _holdOffset = Math.Max(0, profile.HoldOffset);
         _anim = _a.Fall;
         SetAnim(_a.Fall);
     }
@@ -157,10 +169,13 @@ public sealed class PetBrain
         StartFall(PetState.Fall, 0, 0);
     }
 
-    /// <summary>The pet is picked up: the cursor holds its anchor.</summary>
+    /// <summary>
+    /// The pet is picked up: the cursor holds it by the top (the scruff, as in Shimeji-ee), so its feet, which stay its
+    /// position, hang <see cref="HoldOffset"/> below the cursor.
+    /// </summary>
     public void BeginDrag(double cursorX, double cursorY)
     {
-        X = _lastX = cursorX; Y = cursorY;
+        X = _lastX = cursorX; Y = cursorY + _holdOffset;
         _on = null; _ownerRect = null; _smoothVx = 0; _holdTicks = 0; _calmTicks = 0; _dragTicks = 0; _dizzy = false; _startled = 0;
         State = PetState.Dragged;
         SetAnim(_a.Fall);
@@ -169,8 +184,11 @@ public sealed class PetBrain
     public void DragTo(double cursorX, double cursorY)
     {
         if (State != PetState.Dragged) return;
-        X = cursorX; Y = cursorY;
+        X = cursorX; Y = cursorY + _holdOffset;
     }
+
+    /// <summary>How far below the cursor the feet hang while the pet is carried, in px.</summary>
+    public double HoldOffset => _holdOffset;
 
     /// <summary>
     /// Let go with the cursor's velocity in px per tick. A gentle release near a wall, the ceiling or a floor (a window's
@@ -188,11 +206,14 @@ public sealed class PetBrain
     private bool TryDrop(World world)
     {
         var reach = 40 * _ps;
-        var wall = _profile.Caps.Climb ? world.NearestWall(X, Y, reach) : null;
-        var ceiling = _profile.Caps.Ceiling ? world.CeilingAt(X, Y, reach) : null;
+        // The feet (the position) land on a floor; the cursor's hold point, the top of the hanging pet, catches a ceiling;
+        // a wall is caught at the middle of the body.
+        var top = Y - _holdOffset;
+        var wall = _profile.Caps.Climb ? world.NearestWall(X, Y - _holdOffset / 2, reach) : null;
+        var ceiling = _profile.Caps.Ceiling ? world.CeilingAt(X, top, reach) : null;
         var floor = world.DropFloor(X, Y, 24 * _ps, 56 * _ps);
         var dWall = wall is null ? double.MaxValue : Math.Abs(wall.At - X);
-        var dCeiling = ceiling is null ? double.MaxValue : Math.Abs(ceiling.At - Y);
+        var dCeiling = ceiling is null ? double.MaxValue : Math.Abs(ceiling.At - top);
         var dFloor = floor is null ? double.MaxValue : Math.Abs(floor.At - Y);
         var best = Math.Min(dFloor, Math.Min(dWall, dCeiling));
         if (best == double.MaxValue) return false;
@@ -278,7 +299,7 @@ public sealed class PetBrain
             _smoothVx = _smoothVx * 0.7 + (X - _lastX) * 0.3;
             _lastX = X;
             if (Math.Abs(_smoothVx) < 0.5 * _ps) _holdTicks++; else _holdTicks = 0;
-            if (_holdTicks > 20 && _anim != _a.Resist) SetAnim(_a.Resist);
+            if (_holdTicks > 20 && _anim != _heldStill) SetAnim(_heldStill);
             else if (_holdTicks <= 20) SetAnim(Held(_smoothVx));
             AdvanceAnim();
             return;
@@ -985,6 +1006,7 @@ public sealed class PetBrain
     private Pose[] Held(double smoothVx)
     {
         var frame = _a.Pinched(-smoothVx * 4 / _ps, 0);   // the body trails behind the cursor's motion
+        if (_standFrames.Contains(frame)) frame = _hangFrame;
         var st = _a.Stand[0];
         return [new Pose(frame, 5, st.AnchorX, st.AnchorY, 0, 0, st.Mirror)];
     }

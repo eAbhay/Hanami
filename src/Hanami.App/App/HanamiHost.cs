@@ -505,7 +505,9 @@ public sealed class HanamiHost
     }
 
     private BrowseWindow? _browseWindow;
-    private int _lastBrowseTab;
+    /// <summary>The site of the tab last asked for (null = none yet: the first tab), and the site of each open tab in order.</summary>
+    private string? _lastBrowseSite;
+    private readonly List<string> _browseSites = [];
 
     /// <summary>The catalogue override for testing (<see cref="HanamiShimejiSource.CatalogOverrideVariable"/>), or null.</summary>
     private static string? ShimejiCatalogOverride =>
@@ -515,28 +517,26 @@ public sealed class HanamiHost
     private bool ShowHanamiShimeji => HanamiShimejiSource.Launched || _paths.IsDev || ShimejiCatalogOverride is not null;
 
     /// <summary>
-    /// Opens the browse window (Petdex, shimeji.org and Hanami Shimeji tabs; one window, a second request brings it to the front).
-    /// <paramref name="site"/> "petdex", "shimeji" or "hanami-shimeji" picks the tab; without it the tab used last is shown.
+    /// Opens the browse window (Hanami Shimeji first when it is shown, then Petdex and shimeji.org; one window, a second
+    /// request brings it to the front). <paramref name="site"/> "hanami-shimeji", "petdex" or "shimeji" picks the tab;
+    /// without it the tab used last is shown, the first tab the first time.
     /// </summary>
     private void OpenBrowser(string? site)
     {
-        var tab = site switch
-        {
-            "petdex" => 0,
-            "shimeji" => 1,
-            HanamiShimejiSource.Site when ShowHanamiShimeji => 2,
-            _ => _lastBrowseTab,
-        };
-        _lastBrowseTab = tab;
         if (_browseWindow is { } open)
         {
+            if (site is not null && _browseSites.IndexOf(site) is var i and >= 0) { open.Select(i); _lastBrowseSite = site; }
             if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
-            open.Select(tab);
             open.Activate();
             return;
         }
-        List<BrowseSource> sources = [PetdexBrowseSource(), ShimejiBrowseSource()];
-        if (ShowHanamiShimeji && HanamiShimejiBrowseSource() is { } hs) sources.Add(hs);
+        var sources = new List<BrowseSource>();
+        _browseSites.Clear();
+        if (ShowHanamiShimeji && HanamiShimejiBrowseSource() is { } hs) { sources.Add(hs); _browseSites.Add(HanamiShimejiSource.Site); }
+        sources.Add(PetdexBrowseSource()); _browseSites.Add(PetdexSource.Site);
+        sources.Add(ShimejiBrowseSource()); _browseSites.Add("shimeji");   // openBrowser's value for shimeji.org
+        if (site is not null) _lastBrowseSite = site;
+        var tab = _lastBrowseSite is null ? 0 : Math.Max(0, _browseSites.IndexOf(_lastBrowseSite));
         _browseWindow = new BrowseWindow(sources, _paths.IsDev, tab);
         _browseWindow.Closed += (_, _) => _browseWindow = null;
         _browseWindow.Show();

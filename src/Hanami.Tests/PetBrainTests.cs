@@ -79,6 +79,67 @@ public sealed class PetBrainTests
         }
     }
 
+    private static PetBrain Held(double holdOffset) =>
+        new(new PetProfile(new PetCapabilities(true, true, true, true), AllFrames, 1, HoldOffset: holdOffset), new Random(1));
+
+    [Fact]
+    public void CarriedPet_HangsFromTheCursor_ByItsTop_NotItsFeet()
+    {
+        var world = Plain();
+        var pet = Held(115);
+        pet.Spawn(900, 500);
+        Run(pet, world, 5);
+        pet.BeginDrag(300, 400);
+        Assert.Equal((300.0, 515.0), (pet.X, pet.Y));          // the position is the feet: they hang below the cursor
+        foreach (var (x, y) in new[] { (310.0, 405.0), (500.0, 100.0), (640.5, 480.25) })
+        {
+            pet.DragTo(x, y);
+            pet.Step(world);
+            Assert.Equal((x, y + 115), (pet.X, pet.Y));
+        }
+        Assert.Equal(115, pet.HoldOffset);
+    }
+
+    [Fact]
+    public void CarriedPet_HeldStill_KeepsHanging_AndNeverShowsItsStandingFrame()
+    {
+        var world = Plain();
+        var pet = Held(115);
+        pet.BeginDrag(300, 400);
+        var standing = ShimejiFrames.Stand.Select(p => p.Frame).ToHashSet();
+        var seen = new HashSet<int>();
+        for (var i = 0; i < 25 * 12; i++)                        // twelve seconds held without moving: the resist loop and then some
+        {
+            pet.DragTo(300, 400);
+            pet.Step(world);
+            seen.Add(pet.Frame);
+        }
+        Assert.Empty(seen.Intersect(standing));
+        Assert.Contains(5, seen);                                // the struggle frames, resting on the first one
+        Assert.Equal(PetState.Dragged, pet.State);
+
+        // Moving slowly (the centre swing frame, shime1 in Shimeji-ee's table) hangs too.
+        for (var i = 0; i < 10; i++) { pet.DragTo(300 + i, 400); pet.Step(world); }
+        Assert.DoesNotContain(pet.Frame, standing);
+    }
+
+    [Fact]
+    public void CarriedPet_ReleasedWithItsTopAtTheCeiling_Latches_AndWithItsFeetOnTheFloor_Lands()
+    {
+        var world = Plain();
+        var up = Held(115);
+        up.BeginDrag(900, 10);                                   // the cursor (the pet's top) at the ceiling, the feet far below it
+        up.EndDrag(0, 0, world);
+        Assert.Equal(PetState.GrabCeiling, up.State);
+        Assert.Equal(Screen.Top, up.Y);
+
+        var down = Held(115);
+        down.BeginDrag(900, Screen.Bottom - 115 - 10);           // the feet just above the floor
+        down.EndDrag(0, 0, world);
+        Assert.Equal(Screen.Bottom, down.Y);
+        Assert.NotEqual(PetState.Thrown, down.State);
+    }
+
     [Fact]
     public void Dragging_SwingsTheFrameWithTheCursor()
     {

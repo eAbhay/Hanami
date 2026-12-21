@@ -26,6 +26,15 @@ public static class PetSize
     /// <summary>Height in px of the box around every pixel above the alpha threshold (0 when there are none).</summary>
     public static int VisibleHeight(byte[] bgra, int width, int height)
     {
+        var (top, bottom) = VisibleRows(bgra, width, height);
+        return bottom < 0 ? 0 : bottom - top + 1;
+    }
+
+    /// <summary>The first row with a pixel above the alpha threshold (-1 when there is none): the top of the character's head.</summary>
+    public static int VisibleTop(byte[] bgra, int width, int height) => VisibleRows(bgra, width, height) is var (top, bottom) && bottom >= 0 ? top : -1;
+
+    private static (int Top, int Bottom) VisibleRows(byte[] bgra, int width, int height)
+    {
         int top = int.MaxValue, bottom = -1;
         for (var y = 0; y < height; y++)
         {
@@ -38,7 +47,19 @@ public static class PetSize
                     break;
                 }
         }
-        return bottom < 0 ? 0 : bottom - top + 1;
+        return (top, bottom);
+    }
+
+    /// <summary>
+    /// Where the cursor holds a carried pet, in image pixels from the top of the frame: just inside the top of the art in the
+    /// frames shown while it is carried (<paramref name="tops"/>, -1 = blank or unreadable), the way Shimeji-ee holds a pet
+    /// 8 px below the top of a 128 px frame. -1 when no frame could be measured.
+    /// </summary>
+    public static int HoldY(IEnumerable<int> tops, int frameHeight)
+    {
+        var visible = tops.Where(t => t >= 0).ToList();
+        if (visible.Count == 0) return -1;
+        return Math.Min(frameHeight - 1, visible.Min() + Math.Max(2, (int)Math.Round(frameHeight * 0.04)));
     }
 
     /// <summary>The visible height of a PNG, or 0 when it can't be decoded.</summary>
