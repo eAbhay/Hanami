@@ -15,13 +15,21 @@ public static class PetSize
     /// <summary>Bounds on the correction so tiny or huge art, or a blank stand frame, stays sane.</summary>
     public const double MinFactor = 0.25, MaxFactor = 3;
 
+    /// <summary>Bounds on a pack's declared <see cref="PetMapping.Scale"/>.</summary>
+    public const double MinPackScale = 0.1, MaxPackScale = 3;
+
     /// <summary>
     /// The factor from image pixels to screen pixels: the user's <paramref name="userScale"/> × the display's
-    /// <paramref name="dpi"/> scale × the pack's own correction, <see cref="TargetHeight"/> / <paramref name="standHeight"/>.
+    /// <paramref name="dpi"/> scale × the pack's own correction, <see cref="TargetHeight"/> / <paramref name="standHeight"/>,
+    /// × the size the pack declares for itself (<paramref name="packScale"/>, already bounded by <see cref="PackScale"/>).
     /// A pack whose stand height is unknown (0) is drawn at its image size, as before.
     /// </summary>
-    public static double ScaleFor(int standHeight, double userScale, double dpi) =>
-        userScale * dpi * (standHeight > 0 ? Math.Clamp(TargetHeight / standHeight, MinFactor, MaxFactor) : 1);
+    public static double ScaleFor(int standHeight, double userScale, double dpi, double packScale = 1) =>
+        userScale * dpi * packScale * (standHeight > 0 ? Math.Clamp(TargetHeight / standHeight, MinFactor, MaxFactor) : 1);
+
+    /// <summary>A pack's declared scale made safe: 1 when absent or not a number, else bounded to <see cref="MinPackScale"/>–<see cref="MaxPackScale"/>.</summary>
+    public static double PackScale(double? declared) =>
+        declared is { } s && double.IsFinite(s) ? Math.Clamp(s, MinPackScale, MaxPackScale) : 1;
 
     /// <summary>Height in px of the box around every pixel above the alpha threshold (0 when there are none).</summary>
     public static int VisibleHeight(byte[] bgra, int width, int height)

@@ -57,6 +57,28 @@ public sealed class PetSizeTests : IDisposable
     }
 
     [Fact]
+    public void APacksDeclaredScale_MultipliesTheNormalSize_AndTheSliderStillApplies()
+    {
+        // Omen Cat: a cat among humanoids, drawn at 40% of the usual standing height whatever size its art is.
+        Assert.Equal(0.4 * PetSize.TargetHeight, 80 * PetSize.ScaleFor(80, 1, 1, PetSize.PackScale(0.4)), 6);
+        Assert.Equal(0.4 * PetSize.TargetHeight, 200 * PetSize.ScaleFor(200, 1, 1, PetSize.PackScale(0.4)), 6);
+        Assert.Equal(1.5 * 1.25 * 0.4 * 0.5, PetSize.ScaleFor(200, 1.5, 1.25, 0.4), 6);   // slider and display on top
+        Assert.Equal(PetSize.ScaleFor(200, 1, 1), PetSize.ScaleFor(200, 1, 1, PetSize.PackScale(null)));   // none: as before
+    }
+
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData(0.4, 0.4)]
+    [InlineData(0.0, PetSize.MinPackScale)]          // can't make a pet invisible
+    [InlineData(-2.0, PetSize.MinPackScale)]
+    [InlineData(0.01, PetSize.MinPackScale)]
+    [InlineData(50.0, PetSize.MaxPackScale)]         // or fill the screen
+    [InlineData(double.NaN, 1)]
+    [InlineData(double.PositiveInfinity, 1)]
+    public void PackScale_IsBounded(double? declared, double expected) =>
+        Assert.Equal(expected, PetSize.PackScale(declared), 6);
+
+    [Fact]
     public void TheSameHeightOnScreen_ForDifferentArt()
     {
         // A 128 px Shimeji frame whose character is 100 px tall, and a Petdex cell whose character is 180 px tall.

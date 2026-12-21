@@ -37,7 +37,7 @@ public static class PetFrameSizes
 
         if (mapping is { ImagePixels: true, Animations: { } animations })
         {
-            var moved = new PetMapping { ImagePixels = true, Swing = mapping.Swing, Animations = new() };
+            var moved = new PetMapping { ImagePixels = true, Swing = mapping.Swing, Scale = mapping.Scale, Animations = new() };
             foreach (var (name, poses) in animations)
                 moved.Animations![name] = poses.Select(p => offsets.TryGetValue(p.Frame, out var o)
                     ? new PoseDef { Frame = p.Frame, Ticks = p.Ticks, AnchorX = p.AnchorX + o.dx, AnchorY = p.AnchorY + o.dy, Vx = p.Vx, Vy = p.Vy, Mirror = p.Mirror, Twin = p.Twin }

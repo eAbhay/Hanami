@@ -250,6 +250,8 @@ type PetPackInfo = {
 type PetMapping = {
   imagePixels: boolean;         // anchors are in image pixels (true), or authored for 128 px frames and scaled (false)
   swing?: number[];             // 5 frames shown while dragged: far left, left, centre, right, far right
+  scale?: number;               // size next to other pets (0.4 = 40% of the usual standing height), on top of the
+                                // stand-height sizing; × the Size slider; bounded to 0.1–3, missing or not a number = 1
   animations?: Partial<Record<"stand" | "walk" | "run" | "sit" | "sitLookUp" | "sprawl" | "sleep" | "fall" | "bounce" |
                               "grabWall" | "climbWallUp" | "climbWallDown" | "grabCeiling" | "climbCeiling" | "resist",
                               { frame: number; ticks: number;       // 1/25 s ticks

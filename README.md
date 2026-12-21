@@ -54,7 +54,8 @@ install, copies itself there and lives in the tray. See [Install](#install) for 
     (`air.png`, `bounce01.png`) instead of numbering them can't be read yet.
   - **Pet art is not included.** Every pet belongs to its artist and keeps their licence, so check it before sharing a pack. Hanami shows the credit
     ("by <artist> · Petdex", "· shimeji.org" or "· Hanami Shimeji") on the Pets tab and carries it in exported packs.
-  - Every pet is drawn about the same height, whatever the size of its art; the Size slider scales them all (50% to 200%).
+  - Every pet is drawn about the same height, whatever the size of its art, unless its pack asks to be smaller or bigger (a cat among
+    humanoids: `"scale": 0.4` in its `hanami-pet.json`); the Size slider scales them all (50% to 200%).
 - **What pets do.** They climb window sides and screen edges, fall when a window moves away (with a startled hop), come over to your cursor now and then, and can be
   picked up (they dangle from the cursor by the top of the head) and thrown or set down: let go gently on a window's title bar, the taskbar, a screen edge or the top of the screen and they sit or hang there for a while.
   They hop up to windows that block their way, get shaken off a window you shake, say hello to each other, and like being stroked (rest the cursor on one) or clicked.

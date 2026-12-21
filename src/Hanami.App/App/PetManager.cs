@@ -24,6 +24,8 @@ internal sealed class PetFrames
     public int StandHeight { get; init; }
     /// <summary>Where the cursor holds the pet when it is carried, in image pixels from the frame's top (-1 = unknown); see <see cref="PetSize.HoldY"/>.</summary>
     public int HoldY { get; init; } = -1;
+    /// <summary>The size the pack declares for itself (its mapping's <c>scale</c>), bounded; 1 when it declares none.</summary>
+    public double PackScale { get; init; } = 1;
 
     /// <summary>
     /// How far below the cursor the pet's feet hang while it is carried, in screen px at scale <paramref name="ps"/>: from
@@ -36,6 +38,13 @@ internal sealed class PetFrames
         var hold = HoldY >= 0 ? HoldY : Height * 8 / 128.0;   // unmeasured: where Shimeji-ee holds a pet, 8 px into a 128 px frame
         return Math.Max(0, feet - hold) * ps;
     }
+
+    /// <summary>
+    /// The pet's height on screen at scale <paramref name="ps"/>, for how far it hops and which walls it bumps into: most of
+    /// the frame, as always, except for a pack that declares its own scale. Such a pack (Omen Cat) draws a small character in
+    /// a big canvas, so its measured stand height is used instead.
+    /// </summary>
+    public double BodyHeight(double ps) => (PackScale != 1 && StandHeight > 0 ? StandHeight : Height * 0.85) * ps;
 
     private static int TopOf(BitmapSource image)
     {
@@ -74,7 +83,7 @@ internal sealed class PetFrames
         if (!images.ContainsKey(1)) return null;
         var anims = manifest.Animations();
         var holdY = PetSize.HoldY(anims.Swing.Distinct().Select(n => images.TryGetValue(n, out var img) ? TopOf(img) : -1), manifest.FrameHeight);
-        return new PetFrames { Images = images, Set = images.Keys.ToHashSet(), Width = manifest.FrameWidth, Height = manifest.FrameHeight, Caps = manifest.CapabilitiesFor(images.Keys.ToList()), Anims = anims, IsPetdex = manifest.IsExplicit, StandHeight = manifest.StandHeight, HoldY = holdY };
+        return new PetFrames { Images = images, Set = images.Keys.ToHashSet(), Width = manifest.FrameWidth, Height = manifest.FrameHeight, Caps = manifest.CapabilitiesFor(images.Keys.ToList()), Anims = anims, IsPetdex = manifest.IsExplicit, StandHeight = manifest.StandHeight, HoldY = holdY, PackScale = PetSize.PackScale(manifest.Mapping?.Scale) };
     }
 }
 
@@ -206,10 +215,10 @@ public sealed class PetManager : IDisposable
     private void Reset(Pet pet, double? x = null, double? y = null)
     {
         var settings = _settings().Pets;
-        pet.Ps = PetSize.ScaleFor(pet.Frames.StandHeight, settings.Scale, ScaleAt(x ?? 0, y ?? 0));
+        pet.Ps = PetSize.ScaleFor(pet.Frames.StandHeight, settings.Scale, ScaleAt(x ?? 0, y ?? 0), pet.Frames.PackScale);
         pet.Activity = settings.Activity;
         pet.Brain = new PetBrain(new PetProfile(pet.Frames.Caps, pet.Frames.Set, pet.Ps, settings.Activity, pet.Frames.Anims,
-            BodyHeight: pet.Frames.Height * pet.Ps * 0.85, Petdex: pet.Frames.IsPetdex, HoldOffset: pet.Frames.HoldOffset(pet.Ps)), new Random(_rng.Next()));
+            BodyHeight: pet.Frames.BodyHeight(pet.Ps), Petdex: pet.Frames.IsPetdex, HoldOffset: pet.Frames.HoldOffset(pet.Ps)), new Random(_rng.Next()));
         pet.Brain.Stay = pet.Stay;
         if (pet.Follow) pet.Brain.SetFollowCursor(true);
         pet.Stroking = false;
@@ -346,7 +355,7 @@ public sealed class PetManager : IDisposable
         if (pet.Stroking && pet.Brain.State != PetState.Stroked) pet.Stroking = false;   // ended by itself
         if (pet.Follow && !pet.Brain.FollowCursor) pet.Follow = false;                   // a minute passed, or the pet was clicked
 
-        var wantScale = PetSize.ScaleFor(pet.Frames.StandHeight, _settings().Pets.Scale, ScaleAt(pet.Brain.X, pet.Brain.Y));
+        var wantScale = PetSize.ScaleFor(pet.Frames.StandHeight, _settings().Pets.Scale, ScaleAt(pet.Brain.X, pet.Brain.Y), pet.Frames.PackScale);
         if (Math.Abs(wantScale - pet.Ps) > 0.01 || _settings().Pets.Activity != pet.Activity) { Reset(pet, pet.Brain.X, pet.Brain.Y); return; }
         if (Win32.GetCursorPos(out var cursor)) pet.Brain.SetCursor(cursor.X, cursor.Y);
         pet.Brain.Step(_world);

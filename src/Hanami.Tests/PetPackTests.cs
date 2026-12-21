@@ -345,6 +345,19 @@ public sealed class PetPackTests : IDisposable
     }
 
     [Fact]
+    public void ImportZip_KeepsTheScaleAPackDeclares_AcrossReload()
+    {
+        var entries = AllRequired.Select(n => ($"Cat/shime{n}.png", Png())).ToList();
+        entries.Add(("Cat/hanami-pet.json", System.Text.Encoding.UTF8.GetBytes("""{"scale":0.4,"swing":[9,7,1,8,10]}""")));
+        var pack = Assert.Single(PetPackReader.ImportZip(_pets, Zip("cat.zip", entries.ToArray())).Imported);
+        Assert.Equal(0.4, pack.Mapping?.Scale);
+        Assert.Equal(0.4, _pets.Read(pack.Id)!.Mapping?.Scale);
+
+        var plain = Assert.Single(PetPackReader.ImportZip(_pets, Zip("plain.zip", AllRequired.Select(n => ($"Plain/shime{n}.png", Png())).ToArray())).Imported);
+        Assert.Null(plain.Mapping?.Scale);                                   // no scale: drawn exactly as before
+    }
+
+    [Fact]
     public async Task Manifest_KeepsTheMapping_AcrossReload_AndThroughAPack()
     {
         var folder = MakeSet(Path.Combine(_dir, "src", "Custom"), CustomFrames);

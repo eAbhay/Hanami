@@ -33,6 +33,11 @@ public sealed class PetMapping
     public List<int>? Swing { get; set; }
     /// <summary>Anchors in <see cref="Animations"/> are in image pixels (true), instead of authored for 128 px frames (false).</summary>
     public bool ImagePixels { get; set; }
+    /// <summary>
+    /// How big the pack wants to be drawn next to other pets (a cat among humanoids: 0.4), on top of the usual sizing by
+    /// stand height; null = 1. Bounded by <see cref="PetSize.PackScale"/>, so a bad value can't hide a pet or fill the screen.
+    /// </summary>
+    public double? Scale { get; set; }
 }
 
 /// <summary>
