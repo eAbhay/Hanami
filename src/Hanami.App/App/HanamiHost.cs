@@ -513,11 +513,8 @@ public sealed class HanamiHost
     private static string? ShimejiCatalogOverride =>
         Environment.GetEnvironmentVariable(HanamiShimejiSource.CatalogOverrideVariable) is { Length: > 0 } v ? v : null;
 
-    /// <summary>The Hanami Shimeji tab shows once the catalogue is public, and before that in dev mode or with a catalogue override.</summary>
-    private bool ShowHanamiShimeji => HanamiShimejiSource.Launched || _paths.IsDev || ShimejiCatalogOverride is not null;
-
     /// <summary>
-    /// Opens the browse window (Hanami Shimeji first when it is shown, then Petdex and shimeji.org; one window, a second
+    /// Opens the browse window (Hanami Shimeji first, then Petdex and shimeji.org; one window, a second
     /// request brings it to the front). <paramref name="site"/> "hanami-shimeji", "petdex" or "shimeji" picks the tab;
     /// without it the tab used last is shown, the first tab the first time.
     /// </summary>
@@ -532,7 +529,7 @@ public sealed class HanamiHost
         }
         var sources = new List<BrowseSource>();
         _browseSites.Clear();
-        if (ShowHanamiShimeji && HanamiShimejiBrowseSource() is { } hs) { sources.Add(hs); _browseSites.Add(HanamiShimejiSource.Site); }
+        if (HanamiShimejiBrowseSource() is { } hs) { sources.Add(hs); _browseSites.Add(HanamiShimejiSource.Site); }
         sources.Add(PetdexBrowseSource()); _browseSites.Add(PetdexSource.Site);
         sources.Add(ShimejiBrowseSource()); _browseSites.Add("shimeji");   // openBrowser's value for shimeji.org
         if (site is not null) _lastBrowseSite = site;
@@ -592,9 +589,9 @@ public sealed class HanamiHost
     }
 
     /// <summary>
-    /// The Hanami Shimeji tab: a page of Hanami's own (web/shimeji/) on the made-up host shimeji.hanami, every request answered
-    /// here (catalogue and previews fetched and checked by <see cref="HanamiShimejiClient"/>, once per window). Null when the
-    /// catalogue override can't be used.
+    /// The Hanami Shimeji tab: the real website. A Download button on it (on a card or in a pack's details) and the toolbar's Get
+    /// pet do the same: <see cref="HanamiShimejiClient"/> gets the pack's latest release and checks it. Null when the catalogue
+    /// override can't be used.
     /// </summary>
     private BrowseSource? HanamiShimejiBrowseSource()
     {
@@ -611,57 +608,9 @@ public sealed class HanamiHost
             ItemFromUrl = HanamiShimejiSource.ItemFromUrl,
             IsAdded = slug => HanamiShimejiSource.IsAdded(_petLibrary.Manifests(), slug),
             GetAsync = (slug, progress) => GetHanamiShimejiPackAsync(client, slug, progress),
-            ServedHost = HanamiShimejiSource.PageHost,
-            ServeAsync = uri => ServeHanamiShimejiAsync(client, uri),
-            ItemFromGetUrl = HanamiShimejiSource.ItemFromGetUrl,
-            AfterGetScript = (ok, message) => $"window.hanamiAfterGet && window.hanamiAfterGet({System.Text.Json.JsonSerializer.Serialize(new { ok, message })})",
-            MaxDownloadBytes = HanamiShimejiSource.MaxDownloadBytes,
+            ItemFromLink = HanamiShimejiSource.ItemFromDownloadUrl,
+            ItemFromDownload = url => Task.FromResult(Uri.TryCreate(url, UriKind.Absolute, out var u) ? HanamiShimejiSource.ItemFromDownloadUrl(u) : null),
         };
-    }
-
-    private static readonly Dictionary<string, (string File, string Type)> ShimejiPageFiles = new()
-    {
-        ["/"] = ("index.html", "text/html; charset=utf-8"),
-        ["/shimeji.css"] = ("shimeji.css", "text/css; charset=utf-8"),
-        ["/shimeji.js"] = ("shimeji.js", "text/javascript; charset=utf-8"),
-    };
-
-    /// <summary>Answers a request of the Hanami Shimeji page: its own files, the checked catalogue, or a checked preview image.</summary>
-    private async Task<BrowseResponse> ServeHanamiShimejiAsync(HanamiShimejiClient client, Uri uri)
-    {
-        var path = uri.AbsolutePath;
-        if (ShimejiPageFiles.TryGetValue(path, out var file))
-            return new BrowseResponse(200, file.Type, await File.ReadAllBytesAsync(Path.Combine(_paths.WebDir, "shimeji", file.File)));
-
-        if (path == "/catalog.json")
-        {
-            try
-            {
-                var catalog = await client.CatalogAsync(refresh: uri.Query.Contains("refresh=1", StringComparison.Ordinal));
-                var manifests = _petLibrary.Manifests().ToList();
-                var body = new System.Text.Json.Nodes.JsonObject
-                {
-                    ["source"] = client.Mode,
-                    ["packs"] = new System.Text.Json.Nodes.JsonArray(catalog.Packs.Select(p => (System.Text.Json.Nodes.JsonNode)HanamiShimejiSource.PageView(p, HanamiShimejiSource.IsAdded(manifests, p.Slug))).ToArray()),
-                };
-                return new BrowseResponse(200, "application/json; charset=utf-8", System.Text.Encoding.UTF8.GetBytes(body.ToJsonString()));
-            }
-            catch (ShimejiCatalogException ex)
-            {
-                Log.Warn($"Hanami Shimeji: {ex.Message}");
-                return new BrowseResponse(502, "application/json; charset=utf-8", System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { error = ex.Message }));
-            }
-        }
-
-        if (HanamiShimejiSource.PreviewFromPath(path) is var (slug, kind))
-        {
-            try
-            {
-                if (await client.PreviewAsync(slug, kind) is { } image) return new BrowseResponse(200, image.Type, image.Bytes);
-            }
-            catch (ShimejiCatalogException) { }
-        }
-        return BrowseResponse.NotFound();
     }
 
     /// <summary>

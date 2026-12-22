@@ -6,73 +6,49 @@ using System.Text.RegularExpressions;
 
 namespace Hanami.Core.Pets;
 
-/// <summary>One pack of the Hanami Shimeji catalogue, as checked by <see cref="HanamiShimejiSource.ParseCatalog"/>.</summary>
-public sealed record ShimejiCatalogPack(
-    string Slug, string Name, string Description, string Version,
-    string AuthorName, string? AuthorUrl,
-    string CharacterName, string CharacterSource, string RightsHolder, bool Original,
-    string LicenceName, string LicenceBasis, string? LicenceUrl, string Attribution,
-    int FrameWidth, int FrameHeight, IReadOnlyList<int> Frames, PetCapabilities Capabilities,
-    Uri PreviewImage, Uri? PreviewAnimation, Uri? PreviewContactSheet,
-    Uri DownloadUrl, string Sha256, long SizeBytes,
-    IReadOnlyList<string> Tags, string PublishedAt, string? UpdatedAt)
+/// <summary>What getting a pack needs from its catalogue entry, as checked by <see cref="HanamiShimejiSource.ParseCatalog"/> (the website shows the rest).</summary>
+public sealed record ShimejiCatalogPack(string Slug, string Name, string Version, string AuthorName, Uri DownloadUrl, string Sha256, long SizeBytes)
 {
     public PetSource ToSource() => new() { Site = HanamiShimejiSource.Site, Slug = Slug, SubmittedBy = AuthorName };
-
-    /// <summary>A preview's address by its name in the page's paths (image, animation, contactSheet), or null.</summary>
-    public Uri? Preview(string kind) => kind switch
-    {
-        "image" => PreviewImage,
-        "animation" => PreviewAnimation,
-        "contactSheet" => PreviewContactSheet,
-        _ => null,
-    };
 }
 
 /// <summary>
-/// The pure parts of browsing the Hanami Shimeji catalogue (the companion repo eAbhay/Hanami-Shimeji): its addresses, the
-/// page's addresses, and reading <c>data/catalog.json</c>, which is treated as untrusted input. The tab shows a page of
-/// Hanami's own on the made-up host <see cref="PageHost"/>; the host fetches the catalogue and previews for it (see
-/// docs/CONTRACTS.md, "Browsing Hanami Shimeji").
+/// The pure parts of browsing the Hanami Shimeji website (the companion repo eAbhay/Hanami-Shimeji): its addresses, and
+/// reading the <c>data/catalog.json</c> it publishes, which is treated as untrusted input. The tab shows the real site; its
+/// Download buttons are taken by Hanami (see docs/CONTRACTS.md, "Browsing Hanami Shimeji").
 /// </summary>
 public static class HanamiShimejiSource
 {
     public const string Site = "hanami-shimeji";
     public const string Title = "Hanami Shimeji";
 
-    /// <summary>
-    /// Whether the catalogue is public. Until the owner publishes it (repo public, release out) the tab only shows in dev mode
-    /// or with <see cref="CatalogOverrideVariable"/> set, so released builds don't show a tab that can't load.
-    /// </summary>
-    public const bool Launched = false;
-
     /// <summary>Overrides the catalogue for testing: an allowed https address, or a local catalog.json path (see <see cref="HanamiShimejiClient"/>).</summary>
     public const string CatalogOverrideVariable = "HANAMI_SHIMEJI_CATALOG";
 
-    public const string CatalogUrl = "https://raw.githubusercontent.com/eAbhay/Hanami-Shimeji/main/data/catalog.json";
+    public const string StartUrl = "https://eabhay.github.io/Hanami-Shimeji/";
+    public const string CatalogUrl = StartUrl + "data/catalog.json";
 
-    /// <summary>The page's host: never resolved, every request to it is answered by Hanami (WebResourceRequested).</summary>
-    public const string PageHost = "shimeji.hanami";
-    public const string StartUrl = "https://" + PageHost + "/";
+    /// <summary>The repo's releases, betas included (<c>/releases/latest</c> can't see those, and it knows one release per repo, not per pack).</summary>
+    public const string ReleasesUrl = "https://api.github.com/repos/eAbhay/Hanami-Shimeji/releases?per_page=100";
+    public const int ReleasesPerPage = 100, MaxReleasePages = 5;
+    public const long MaxReleasesBytes = 4L * 1024 * 1024;
 
     public const long MaxCatalogBytes = 2L * 1024 * 1024;
     public const int MaxPacks = 500;
     /// <summary>The schema's own limit for a pack ZIP (41943040 bytes).</summary>
     public const long MaxDownloadBytes = 40L * 1024 * 1024;
-    public const long MaxPreviewBytes = 8L * 1024 * 1024;
-
-    public static readonly string[] PreviewKinds = ["image", "animation", "contactSheet"];
-    public static readonly string[] LicenceBases = ["original", "permission", "open-licence", "fan-work-policy", "public-domain"];
 
     private static readonly Regex SlugPattern = new(@"^[a-z0-9]+(?:-[a-z0-9]+)*$", RegexOptions.CultureInvariant);
     private static readonly Regex Sha256Pattern = new(@"^[a-f0-9]{64}$", RegexOptions.CultureInvariant);
+    /// <summary>A pack ZIP of one of the repo's releases (GitHub ignores case in the owner and repo, not in the tag).</summary>
+    private static readonly Regex ReleaseZipPattern = new(@"^/(?i:eAbhay/Hanami-Shimeji)/releases/download/(?<slug>[a-z0-9]+(?:-[a-z0-9]+)*)-v\d[0-9A-Za-z.-]*/[^/]+\.zip$", RegexOptions.CultureInvariant);
     private static readonly Regex VersionPattern = new(@"^\d{1,6}\.\d{1,6}\.\d{1,6}(?:-[0-9A-Za-z.-]{1,40})?$", RegexOptions.CultureInvariant);
 
     public static bool IsValidSlug(string? slug) => slug is { Length: > 0 and <= 80 } && SlugPattern.IsMatch(slug);
 
     // ---- addresses -------------------------------------------------------------------------------
 
-    /// <summary>Where the catalogue, its previews and pack ZIPs may come from: the repo's raw files, its GitHub pages (releases) and its Pages site.</summary>
+    /// <summary>Where the catalogue and pack ZIPs may come from: the website, the repo's releases and its raw files.</summary>
     private static readonly (string host, string pathPrefix)[] Allowed =
     [
         ("raw.githubusercontent.com", "/eAbhay/Hanami-Shimeji/"),
@@ -90,22 +66,24 @@ public static class HanamiShimejiSource
         && Allowed.Any(a => uri.Host.Equals(a.host, StringComparison.OrdinalIgnoreCase)
             && uri.AbsolutePath.StartsWith(a.pathPrefix, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>A page of <see cref="ReleasesUrl"/>: the only thing asked of GitHub's API, and never an address a pack may name.</summary>
+    public static bool IsReleasesUrl(Uri? uri) =>
+        uri is { IsAbsoluteUri: true } && (uri.AbsoluteUri == ReleasesUrl || uri.AbsoluteUri.StartsWith(ReleasesUrl + "&page=", StringComparison.Ordinal));
+
     /// <summary>Whether a redirect may be followed: an allowed address, or one of GitHub's release file hosts.</summary>
     public static bool IsAllowedRedirect(Uri? uri) =>
         IsAllowedUrl(uri)
         || (uri is { IsAbsoluteUri: true, Scheme: "https" } && uri.IsDefaultPort && string.IsNullOrEmpty(uri.UserInfo)
             && RedirectHosts.Any(h => uri.Host.Equals(h, StringComparison.OrdinalIgnoreCase)));
 
-    /// <summary>Whether the tab may navigate to an address: only the page's own host.</summary>
-    public static bool IsPageUrl(Uri? uri) =>
-        uri is { IsAbsoluteUri: true, Scheme: "https" } && uri.IsDefaultPort && uri.Host.Equals(PageHost, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether the tab may navigate to an address: only the website itself (other links open in the default browser).</summary>
+    public static bool IsPageUrl(Uri? uri) => IsAllowedUrl(uri) && uri!.Host.Equals("eabhay.github.io", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>A pack page, <c>https://shimeji.hanami/#pack=&lt;slug&gt;</c> (other fragment parameters and the query ignored): the slug, else null.</summary>
+    /// <summary>A pack's details on the site, <c>…/Hanami-Shimeji/#pack=&lt;slug&gt;</c> (other fragment parameters and the query ignored): the slug, else null.</summary>
     public static string? ItemFromUrl(string? url)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !IsPageUrl(uri) || uri.AbsolutePath != "/") return null;
-        var fragment = uri.Fragment.TrimStart('#');
-        foreach (var part in fragment.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !IsPageUrl(uri)) return null;
+        foreach (var part in uri.Fragment.TrimStart('#').Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             var eq = part.IndexOf('=');
             if (eq <= 0 || part[..eq] != "pack") continue;
@@ -115,20 +93,10 @@ public static class HanamiShimejiSource
         return null;
     }
 
-    /// <summary>The page's "Add to Hanami" link, <c>https://shimeji.hanami/get/&lt;slug&gt;</c>: the slug, else null.</summary>
-    public static string? ItemFromGetUrl(Uri? uri)
-    {
-        if (!IsPageUrl(uri)) return null;
-        var parts = uri!.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length == 2 && parts[0] == "get" && IsValidSlug(parts[1]) ? parts[1] : null;
-    }
-
-    /// <summary>A preview request, <c>/preview/&lt;slug&gt;/&lt;kind&gt;</c>: the slug and kind, else null.</summary>
-    public static (string Slug, string Kind)? PreviewFromPath(string absolutePath)
-    {
-        var parts = absolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length == 3 && parts[0] == "preview" && IsValidSlug(parts[1]) && PreviewKinds.Contains(parts[2]) ? (parts[1], parts[2]) : null;
-    }
+    /// <summary>The pack a Download button of the site is for (its link is the ZIP of a release tagged <c>&lt;slug&gt;-v&lt;version&gt;</c>), else null.</summary>
+    public static string? ItemFromDownloadUrl(Uri? uri) =>
+        IsAllowedUrl(uri) && uri!.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+        && ReleaseZipPattern.Match(uri.AbsolutePath) is { Success: true } m && IsValidSlug(m.Groups["slug"].Value) ? m.Groups["slug"].Value : null;
 
     // ---- the catalogue ---------------------------------------------------------------------------
 
@@ -141,7 +109,7 @@ public static class HanamiShimejiSource
     /// <summary>
     /// Reads <c>data/catalog.json</c> (schema version 1). Throws <see cref="FormatException"/> when the file as a whole can't be
     /// used; drops single packs that fail a check (see docs/CONTRACTS.md for the list). <paramref name="allowUrl"/> decides
-    /// which download/preview addresses are acceptable (<see cref="IsAllowedUrl"/> unless testing against local files).
+    /// which download addresses are acceptable (<see cref="IsAllowedUrl"/> unless testing against local files).
     /// </summary>
     public static Catalog ParseCatalog(string json, Uri catalogAddress, Func<Uri, bool>? allowUrl = null)
     {
@@ -170,34 +138,9 @@ public static class HanamiShimejiSource
         var slug = Str(p["slug"], 80);
         if (!IsValidSlug(slug)) return null;
         var name = Str(p["name"], 80);
-        var description = Str(p["description"], 500) ?? "";
         var version = Str(p["version"], 60);
-        var attribution = Str(p["attribution"], 300);
-        if (name is null || version is null || !VersionPattern.IsMatch(version) || attribution is null) return null;
-
+        if (name is null || version is null || !VersionPattern.IsMatch(version)) return null;
         if (p["author"] is not JsonObject author || Str(author["name"], 80) is not { } authorName) return null;
-        if (p["character"] is not JsonObject character
-            || Str(character["name"], 120) is not { } charName || Str(character["source"], 160) is not { } charSource
-            || Str(character["rightsHolder"], 160) is not { } rightsHolder) return null;
-        if (p["licence"] is not JsonObject licence || Str(licence["name"], 120) is not { } licenceName
-            || Str(licence["basis"], 40) is not { } basis || !LicenceBases.Contains(basis)) return null;
-
-        if (p["frameSize"] is not JsonObject size) return null;
-        var w = Int(size["width"]) ?? 0;
-        var h = Int(size["height"]) ?? 0;
-        if (w is < 64 or > 1024 || h is < 64 or > 1024) return null;
-        if (p["frames"] is not JsonArray frameArray) return null;
-        var frames = new SortedSet<int>();
-        foreach (var f in frameArray.Take(100))
-        {
-            var n = Int(f) ?? 0;
-            if (n is < 1 or > ShimejiFrames.NumFrames) return null;
-            frames.Add(n);
-        }
-        if (!Enumerable.Range(1, 10).All(frames.Contains)) return null;   // stand, walk, fall and drag: what every pack needs
-
-        if (p["capabilities"] is not JsonObject caps) return null;
-        var capabilities = new PetCapabilities(Bool(caps["climb"]), Bool(caps["ceiling"]), Bool(caps["sit"]), Bool(caps["sleep"]));
 
         if (p["download"] is not JsonObject download) return null;
         var sha = Str(download["sha256"], 64);
@@ -206,21 +149,7 @@ public static class HanamiShimejiSource
         if (bytes is < 1 or > MaxDownloadBytes) return null;
         if (Address(download["url"], baseUri, allowUrl) is not { } downloadUrl) return null;
 
-        if (p["preview"] is not JsonObject preview || Address(preview["image"], baseUri, allowUrl) is not { } image) return null;
-
-        var tags = p["tags"] is JsonArray tagArray
-            ? tagArray.Take(12).Select(t => Str(t, 40)).Where(IsValidSlug).Select(t => t!).Distinct().ToList()
-            : new List<string>();
-
-        return new ShimejiCatalogPack(
-            slug!, name, description, version,
-            authorName, Address(author["url"], baseUri, u => u.Scheme == Uri.UriSchemeHttps)?.AbsoluteUri,
-            charName, charSource, rightsHolder, p["character"]?["original"] is JsonValue o && Bool(o),
-            licenceName, basis, Address(licence["url"], baseUri, u => u.Scheme == Uri.UriSchemeHttps)?.AbsoluteUri, attribution,
-            w, h, frames.ToList(), capabilities,
-            image, Address(preview["animation"], baseUri, allowUrl), Address(preview["contactSheet"], baseUri, allowUrl),
-            downloadUrl, sha, bytes,
-            tags, Str(p["publishedAt"], 40) ?? "", Str(p["updatedAt"], 40));
+        return new ShimejiCatalogPack(slug!, name, version, authorName, downloadUrl, sha, bytes);
     }
 
     /// <summary>An address from the catalogue (relative ones resolved against the catalogue's), when <paramref name="allow"/> takes it.</summary>
@@ -248,9 +177,48 @@ public static class HanamiShimejiSource
 
     private static int? Int(JsonNode? node) => node is JsonValue v && v.TryGetValue<int>(out var i) ? i : null;
     private static long? Long(JsonNode? node) => node is JsonValue v && v.TryGetValue<long>(out var l) ? l : null;
-    private static bool Bool(JsonNode? node) => node is JsonValue v && v.TryGetValue<bool>(out var b) && b;
 
-    // ---- checks and the page's view ---------------------------------------------------------------
+    // ---- the latest release ------------------------------------------------------------------------
+
+    /// <summary>
+    /// Points every pack at its latest release, whatever version the catalogue names: the highest-versioned proper release, or
+    /// the highest beta while the pack has no proper one. A pack without a usable release stays as the catalogue has it.
+    /// </summary>
+    public static Catalog WithLatestReleases(Catalog catalog, IReadOnlyCollection<ReleaseInfo> releases, Func<Uri, bool>? allowUrl = null) =>
+        catalog with { Packs = catalog.Packs.Select(p => WithLatestRelease(p, releases, allowUrl ?? IsAllowedUrl)).ToList() };
+
+    private static ShimejiCatalogPack WithLatestRelease(ShimejiCatalogPack pack, IEnumerable<ReleaseInfo> releases, Func<Uri, bool> allowUrl)
+    {
+        var prefix = pack.Slug + "-v";   // the repo's tags are <slug>-v<version>
+        ShimejiCatalogPack? best = null;
+        SemVer? bestVersion = null;
+        var bestIsBeta = true;
+        foreach (var r in releases)
+        {
+            if (r.Draft || !r.Tag.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            var text = r.Tag[prefix.Length..];
+            if (!VersionPattern.IsMatch(text) || !SemVer.TryParse(text, out var version)) continue;
+            var beta = r.Prerelease || version.IsPrerelease;
+            if (bestVersion is not null && (beta == bestIsBeta ? !(version > bestVersion) : beta)) continue;
+            if (FromRelease(pack, r, text, allowUrl) is not { } candidate) continue;
+            (best, bestVersion, bestIsBeta) = (candidate, version, beta);
+        }
+        return best ?? pack;
+    }
+
+    /// <summary>The pack as a release has it, or null when the release can't be used: it needs exactly one ZIP, with GitHub's SHA-256 of it.</summary>
+    private static ShimejiCatalogPack? FromRelease(ShimejiCatalogPack pack, ReleaseInfo release, string version, Func<Uri, bool> allowUrl)
+    {
+        if (version == pack.Version) return pack;   // the catalogue describes this very release: keep its own checksum
+
+        var zips = release.Assets.Where(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (zips.Count != 1 || zips[0] is not { Digest: { } digest, Size: >= 1 and <= MaxDownloadBytes } zip) return null;
+        if (!digest.StartsWith("sha256:", StringComparison.Ordinal) || !Sha256Pattern.IsMatch(digest[7..])) return null;
+        if (!Uri.TryCreate(zip.Url, UriKind.Absolute, out var url) || !allowUrl(url)) return null;
+        return pack with { Version = version, DownloadUrl = url, Sha256 = digest[7..], SizeBytes = zip.Size };
+    }
+
+    // ---- checks ---------------------------------------------------------------
 
     public static string Sha256Hex(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
@@ -262,37 +230,4 @@ public static class HanamiShimejiSource
     /// <summary>Whether a pack from this catalogue is already in the library (its source names the slug).</summary>
     public static bool IsAdded(IEnumerable<PetPackManifest> manifests, string slug) =>
         manifests.Any(m => m.Source is { Site: Site } s && s.Slug == slug);
-
-    /// <summary>The image type of preview bytes (PNG, GIF, WebP or JPEG), else null: anything else is never served to the page.</summary>
-    public static string? ImageType(ReadOnlySpan<byte> b)
-    {
-        if (b.Length >= 8 && b[..8].SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A })) return "image/png";
-        if (b.Length >= 6 && (b[..6].SequenceEqual("GIF87a"u8) || b[..6].SequenceEqual("GIF89a"u8))) return "image/gif";
-        if (b.Length >= 12 && b[..4].SequenceEqual("RIFF"u8) && b[8..12].SequenceEqual("WEBP"u8)) return "image/webp";
-        if (b.Length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return "image/jpeg";
-        return null;
-    }
-
-    /// <summary>What the page gets for one pack (ShimejiPackView in docs/CONTRACTS.md): checked fields only, previews as the page's own paths.</summary>
-    public static JsonObject PageView(ShimejiCatalogPack p, bool added) => new()
-    {
-        ["slug"] = p.Slug, ["name"] = p.Name, ["description"] = p.Description, ["version"] = p.Version,
-        ["author"] = new JsonObject { ["name"] = p.AuthorName, ["url"] = p.AuthorUrl },
-        ["character"] = new JsonObject { ["name"] = p.CharacterName, ["source"] = p.CharacterSource, ["rightsHolder"] = p.RightsHolder, ["original"] = p.Original },
-        ["licence"] = new JsonObject { ["name"] = p.LicenceName, ["basis"] = p.LicenceBasis, ["url"] = p.LicenceUrl },
-        ["attribution"] = p.Attribution,
-        ["frameWidth"] = p.FrameWidth, ["frameHeight"] = p.FrameHeight,
-        ["frames"] = new JsonArray(p.Frames.Select(f => (JsonNode)f).ToArray()),
-        ["capabilities"] = new JsonObject { ["climb"] = p.Capabilities.Climb, ["ceiling"] = p.Capabilities.Ceiling, ["sit"] = p.Capabilities.Sit, ["sleep"] = p.Capabilities.Sleep },
-        ["previews"] = new JsonObject
-        {
-            ["image"] = $"/preview/{p.Slug}/image",
-            ["animation"] = p.PreviewAnimation is null ? null : $"/preview/{p.Slug}/animation",
-            ["contactSheet"] = p.PreviewContactSheet is null ? null : $"/preview/{p.Slug}/contactSheet",
-        },
-        ["sizeBytes"] = p.SizeBytes,
-        ["tags"] = new JsonArray(p.Tags.Select(t => (JsonNode)t).ToArray()),
-        ["publishedAt"] = p.PublishedAt, ["updatedAt"] = p.UpdatedAt,
-        ["added"] = added,
-    };
 }

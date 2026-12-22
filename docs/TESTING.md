@@ -114,13 +114,12 @@ restore it afterwards). Start the dev copy; `Pets: showing N` is logged.
 - To test window terrain without touching the user's windows, open a small throw-away WinForms window of your own (visible,
   titled, not a tool window), move it and minimize it from the script: pets standing on it are carried and then fall.
 - The pure parts (`World`, `PetBrain`, pack import) are unit-tested in `PetBrainTests`, `WorldTests` and `PetPackTests`.
-- **Hanami Shimeji tab** (dev copy, or any copy with `HANAMI_SHIMEJI_CATALOG` set; the catalogue isn't public yet): set
-  `$env:HANAMI_SHIMEJI_CATALOG` to a folder under the scratchpad holding the catalogue repo's `data/catalog.json`, the release
-  ZIP and the preview files (the client reads each address's file name from that folder), then start the dev copy and call
-  `openBrowser` with `{site:'hanami-shimeji'}`. To rebuild `Omen-Cat.zip` from the catalogue repo on Windows, rewrite its entries
-  with `create_system = 3` or the SHA won't match. The browse window's DevTools listen on `HANAMI_DEBUG_PORT + 1`:
-  `node tools\cdp.mjs shimeji.hanami "document.title" 9334`. Break the mirror's catalog.json (wrong `sha256`, smaller
-  `sizeBytes`, a missing ZIP, a removed entry) to see each error state; each must leave no pack and no `hanami-shimeji-*.zip` in `%TEMP%`.
+- **Hanami Shimeji tab**: call `openBrowser` with `{site:'hanami-shimeji'}`. The browse window's DevTools listen on
+  `HANAMI_DEBUG_PORT + 1`; press a card's Download button with
+  `node tools\cdp.mjs Hanami-Shimeji "document.querySelector('a[href*=jett-chibi]').click()" 9334` (this adds the pack to
+  `devroot/`: delete it afterwards). For the error states, set `$env:HANAMI_SHIMEJI_CATALOG` to a folder under the scratchpad
+  holding a copy of the site's `data/catalog.json` and a release ZIP, and break it (wrong `sha256`, smaller `sizeBytes`, a
+  missing ZIP, a removed entry); each must leave no pack and no `hanami-shimeji-*.zip` in `%TEMP%`.
 - Things only a person can check: dragging and throwing a pet, riding a window you drag, a click-through next to a pet, a
   second monitor with another DPI.
 - Round 6 behaviour (drop on a window, latch, jump, hop, shake, companions, stroke) is covered by `PetBehaviourTests` with scripted

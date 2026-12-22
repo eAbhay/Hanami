@@ -50,22 +50,8 @@ public sealed class BrowseSource
     /// <summary>Adds the downloaded file (item, temporary file, the page, progress); returns the message to show. The file is deleted afterwards.</summary>
     public Func<string, string, IBrowsePage, IProgress<string>, Task<string>>? ImportDownloadAsync { get; init; }
 
-    /// <summary>
-    /// For a page of Hanami's own (Hanami Shimeji): a made-up host whose every request <see cref="ServeAsync"/> answers, so
-    /// nothing on it touches the network or a folder of Hanami's. The page still gets no bridge.
-    /// </summary>
-    public string? ServedHost { get; init; }
-    public Func<Uri, Task<BrowseResponse>>? ServeAsync { get; init; }
-    /// <summary>A link of the page that means "get this item" (the page's own button): the navigation is cancelled and runs <see cref="GetAsync"/>.</summary>
-    public Func<Uri, string?>? ItemFromGetUrl { get; init; }
-    /// <summary>A script run in the page after a Get ends (whether it worked, the message shown), so the page can update itself.</summary>
-    public Func<bool, string, string>? AfterGetScript { get; init; }
-}
-
-/// <summary>An answer for <see cref="BrowseSource.ServeAsync"/>.</summary>
-public sealed record BrowseResponse(int Status, string ContentType, byte[] Body)
-{
-    public static BrowseResponse NotFound() => new(404, "text/plain; charset=utf-8", "Not found"u8.ToArray());
+    /// <summary>A link of the site that means "get this item" (its own Download link, when the address says which item): the navigation is cancelled and runs <see cref="GetAsync"/>.</summary>
+    public Func<Uri, string?>? ItemFromLink { get; init; }
 }
 
 /// <summary>What a source may ask of the page it is browsing.</summary>
@@ -171,29 +157,9 @@ public sealed class BrowseView : DockPanel, IBrowsePage
         s.IsGeneralAutofillEnabled = false;
         s.IsPasswordAutosaveEnabled = false;
 
-        if (_source is { ServedHost: { } servedHost, ServeAsync: { } serve })
-        {
-            core.AddWebResourceRequestedFilter($"https://{servedHost}/*", CoreWebView2WebResourceContext.All);
-            core.WebResourceRequested += async (_, e) =>
-            {
-                if (!Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var u) || !u.Host.Equals(servedHost, StringComparison.OrdinalIgnoreCase)) return;
-                using var deferral = e.GetDeferral();
-                BrowseResponse r;
-                try { r = e.Request.Method == "GET" ? await serve(u) : BrowseResponse.NotFound(); }
-                catch (Exception ex)
-                {
-                    Log.Warn($"{_source.Title}: serving {u.AbsolutePath} failed: {ex.Message}");
-                    r = new BrowseResponse(500, "text/plain; charset=utf-8", "Error"u8.ToArray());
-                }
-                var headers = $"Content-Type: {r.ContentType}\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n" +
-                    "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-                e.Response = core.Environment.CreateWebResourceResponse(new MemoryStream(r.Body), r.Status, r.Status == 200 ? "OK" : "Error", headers);
-            };
-        }
-
         core.NavigationStarting += (_, e) =>
         {
-            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var nav) && _source.ItemFromGetUrl?.Invoke(nav) is { } wanted)
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var nav) && _source.ItemFromLink?.Invoke(nav) is { } wanted)
             {
                 e.Cancel = true;
                 if (_source.GetAsync is not null) _ = GetAsync(wanted);
@@ -395,11 +361,9 @@ public sealed class BrowseView : DockPanel, IBrowsePage
         _busy = true;
         RefreshUi();
         _status.Text = "Getting…";
-        var ok = false;
         try
         {
             _status.Text = await _source.GetAsync!(item, new Progress<string>(t => _status.Text = t));
-            ok = true;
         }
         catch (Exception ex)
         {
@@ -411,7 +375,6 @@ public sealed class BrowseView : DockPanel, IBrowsePage
             _busy = false;
             RefreshUi();
         }
-        if (_source.AfterGetScript is { } after) await ScriptAsync(after(ok, _status.Text));
     }
 }
 

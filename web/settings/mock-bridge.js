@@ -336,8 +336,7 @@ export function createMockHost(post) {
       return { imported: [clone(pack)], rejected: [] };
     },
 
-    // The real host opens one window with a Petdex tab, a shimeji.org tab and (dev / before launch: only with a test
-    // catalogue) a Hanami Shimeji tab. The mock just pretends one pet was fetched from the site asked for (no real art).
+    // The real host opens one window with a Hanami Shimeji tab, a Petdex tab and a shimeji.org tab. The mock just pretends one pet was fetched from the site asked for (no real art).
     openBrowser: async ({ site } = {}) => {
       await sleep(300);
       const n = state.petPacks.length + 1;

@@ -91,7 +91,7 @@ public sealed class SemVer : IComparable<SemVer>, IEquatable<SemVer>
 /// <summary>A release as the GitHub releases API describes it (only what the updater reads).</summary>
 public sealed record ReleaseInfo(string Tag, bool Draft, bool Prerelease, string Notes, string PageUrl, IReadOnlyList<ReleaseAsset> Assets);
 
-public sealed record ReleaseAsset(string Name, long Size, string Url);
+public sealed record ReleaseAsset(string Name, long Size, string Url, string? Digest = null);
 
 /// <summary>A newer release the user can take. <see cref="Version"/> is the canonical text without a leading <c>v</c>.</summary>
 public sealed record UpdateOffer(string Version, string Notes, long SizeBytes, string ExeUrl, string ChecksumUrl, string PageUrl);
@@ -123,7 +123,7 @@ public static class UpdatePolicy
             if (r.TryGetProperty("assets", out var a) && a.ValueKind == JsonValueKind.Array)
                 foreach (var asset in a.EnumerateArray())
                     if (asset.ValueKind == JsonValueKind.Object && Str(asset, "name") is { } name && Str(asset, "browser_download_url") is { } url)
-                        assets.Add(new ReleaseAsset(name, asset.TryGetProperty("size", out var sz) && sz.TryGetInt64(out var n) ? n : 0, url));
+                        assets.Add(new ReleaseAsset(name, asset.TryGetProperty("size", out var sz) && sz.TryGetInt64(out var n) ? n : 0, url, Str(asset, "digest")));
             if (Str(r, "tag_name") is not { } tag) continue;
             list.Add(new ReleaseInfo(tag, Bool(r, "draft"), Bool(r, "prerelease"), Str(r, "body") ?? "", Str(r, "html_url") ?? "", assets));
         }

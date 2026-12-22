@@ -43,10 +43,10 @@ install, copies itself there and lives in the tray. See [Install](#install) for 
   Hanami switches with Windows' light/dark setting, or you force Light or Dark from Power or the
   tray's Theme menu. Each wallpaper keeps its own look, so only the wallpaper changes.
 - **Desktop pets.** Little companions that walk along the taskbar and the tops of your windows, up to 8 at a time. On the Pets tab:
-  - **Browse pets** opens Petdex and shimeji.org inside Hanami (two tabs), and **Get pet** on a pet's page adds it to your library, credited to
-    its artist. You can also press the site's own Download button, on a pet's page or on a list card. The shimeji.org tab hides the sets made for phones.
-    Another tab, **Hanami Shimeji**, lists packs made for Hanami (animated preview, every frame, author and rights notes); Hanami checks each download
-    against the catalogue's checksum before adding it. It will appear as the first tab once that catalogue is public (developers: see `docs/TESTING.md`).
+  - **Browse pets** opens [Hanami Shimeji](https://eabhay.github.io/Hanami-Shimeji/) (packs made for Hanami), Petdex and shimeji.org inside Hanami, a tab
+    each, and **Get pet** on a pet's page adds it to your library, credited to its artist. The sites' own Download buttons, on a pet's page or on a
+    list card, add it too. Hanami Shimeji packs come from their latest release and are checked against its checksum first. The shimeji.org tab hides
+    the sets made for phones.
   - **Import** takes a `.zip` or a folder, and you can also **drop** photos, videos, pet zips and folders anywhere on the settings window: Hanami sorts them itself.
     Importing a pet with the same name as one you already have asks whether to replace it (its pets switch to the new one) or keep both.
   - Formats: **Petdex** pets (a `pet.json` and a sprite sheet), **shimeji.org** bundles (`manifest.json`, `animation.json` and numbered sprites, for computers or phones),
@@ -221,6 +221,6 @@ Hanami is released under the [MIT licence](LICENSE).
   [THIRD-PARTY-NOTICES.md](web/THIRD-PARTY-NOTICES.md), which is also built into the exe and shown in Settings → General.
 - Pet packs and wallpapers you import or download are not part of Hanami: they keep their authors' licences, so check the terms of each pack before sharing it.
   Hanami only downloads a pet when you press Get pet or a site's own Download button.
-- **Credits:** pets come from the community on [Petdex](https://petdex.dev) (its code is MIT, [github.com/crafter-station/petdex](https://github.com/crafter-station/petdex)) and
+- **Credits:** pets come from [Hanami Shimeji](https://github.com/eAbhay/Hanami-Shimeji), the community on [Petdex](https://petdex.dev) (its code is MIT, [github.com/crafter-station/petdex](https://github.com/crafter-station/petdex)) and
   [shimeji.org](https://shimeji.org), and from the original [Shimeji-ee](https://github.com/chaoskagami/shimeji-ee). Thank you to everyone who draws, packs and shares them.
 - Hanami reads Shimeji image sets but contains no code from Shimeji-ee; its frame table is a record of that project's default frame numbering.

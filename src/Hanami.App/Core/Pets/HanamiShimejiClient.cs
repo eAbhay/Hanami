@@ -7,11 +7,11 @@ namespace Hanami.Core.Pets;
 public sealed class ShimejiCatalogException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// Fetches the Hanami Shimeji catalogue, its previews and pack ZIPs: https only, from <see cref="HanamiShimejiSource.IsAllowedUrl"/>
+/// Fetches the Hanami Shimeji catalogue and pack ZIPs: https only, from <see cref="HanamiShimejiSource.IsAllowedUrl"/>
 /// addresses (each redirect checked by hand), with size caps checked against the header and while reading. With a local
 /// override (<see cref="HanamiShimejiSource.CatalogOverrideVariable"/> naming a catalog.json file) everything is read from that
-/// file's folder instead: an asset address maps to the file named like its last path segment, so a folder with catalog.json,
-/// the release ZIP and the previews stands in for a release that isn't published yet.
+/// file's folder instead: a pack's address maps to the file named like its last path segment, so a folder with catalog.json and
+/// (broken) ZIPs shows how each failure looks.
 /// </summary>
 public sealed class HanamiShimejiClient
 {
@@ -21,9 +21,7 @@ public sealed class HanamiShimejiClient
     private readonly Uri _catalogUrl;
     private readonly string? _localDir;
     private HanamiShimejiSource.Catalog? _catalog;
-    private readonly Dictionary<(string, string), (byte[] Bytes, string Type)?> _previews = new();
-    private long _previewBytes;
-    private const long MaxCachedPreviewBytes = 64L * 1024 * 1024;
+    private List<ReleaseInfo> _releases = [];
 
     /// <param name="catalogOverride">An https catalogue address (must pass the allowlist) or a local catalog.json path; null = the published catalogue.</param>
     /// <param name="http">For tests; it must not follow redirects itself.</param>
@@ -51,40 +49,41 @@ public sealed class HanamiShimejiClient
     /// <summary>Which addresses a pack may name: the allowlist, or (local) any https address, since only its file name is used.</summary>
     private bool AllowAsset(Uri u) => _localDir is null ? HanamiShimejiSource.IsAllowedUrl(u) : u.Scheme is "https" or "file";
 
-    /// <summary>The catalogue, fetched once per client (a browse window's session) unless <paramref name="refresh"/>.</summary>
+    /// <summary>The catalogue with every pack at its latest release, fetched once per client (a browse window's session) unless <paramref name="refresh"/>.</summary>
     public async Task<HanamiShimejiSource.Catalog> CatalogAsync(bool refresh = false, CancellationToken ct = default)
     {
         if (_catalog is not null && !refresh) return _catalog;
         var bytes = await ReadAsync(_catalogUrl, HanamiShimejiSource.MaxCatalogBytes, null, ct, what: "The Hanami Shimeji catalogue");
+        HanamiShimejiSource.Catalog catalog;
         try
         {
-            _catalog = HanamiShimejiSource.ParseCatalog(System.Text.Encoding.UTF8.GetString(bytes), _catalogUrl, AllowAsset);
+            catalog = HanamiShimejiSource.ParseCatalog(System.Text.Encoding.UTF8.GetString(bytes), _catalogUrl, AllowAsset);
         }
         catch (FormatException ex) { throw new ShimejiCatalogException($"The Hanami Shimeji catalogue couldn't be read: {ex.Message}", ex); }
-        if (_catalog.Dropped > 0) Log.Warn($"Hanami Shimeji: {_catalog.Dropped} catalogue entr{(_catalog.Dropped == 1 ? "y was" : "ies were")} dropped by the checks");
-        return _catalog;
+        if (catalog.Dropped > 0) Log.Warn($"Hanami Shimeji: {catalog.Dropped} catalogue entr{(catalog.Dropped == 1 ? "y was" : "ies were")} dropped by the checks");
+
+        if (_localDir is not null) return _catalog = catalog;   // a test folder is used as it is
+        try { _releases = await ReleasesAsync(ct); }
+        catch (Exception ex) when (ex is ShimejiCatalogException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            // Not worth failing over (GitHub allows 60 of these an hour): the last list read, else the catalogue's own versions.
+            Log.Warn($"Hanami Shimeji: couldn't read the releases, so packs may not be at their latest version: {ex.Message}");
+        }
+        return _catalog = HanamiShimejiSource.WithLatestReleases(catalog, _releases);
     }
 
-    /// <summary>A preview's bytes and image type, or null when the pack has no such preview or it isn't a usable image. Kept in memory per client.</summary>
-    public async Task<(byte[] Bytes, string Type)?> PreviewAsync(string slug, string kind, CancellationToken ct = default)
+    private async Task<List<ReleaseInfo>> ReleasesAsync(CancellationToken ct)
     {
-        if (_previews.TryGetValue((slug, kind), out var cached)) return cached;
-        var pack = (await CatalogAsync(ct: ct)).Find(slug);
-        (byte[], string)? result = null;
-        if (pack?.Preview(kind) is { } address)
+        var all = new List<ReleaseInfo>();
+        for (var page = 1; page <= HanamiShimejiSource.MaxReleasePages; page++)
         {
-            try
-            {
-                var bytes = await ReadAsync(address, HanamiShimejiSource.MaxPreviewBytes, null, ct);
-                if (HanamiShimejiSource.ImageType(bytes) is { } type) result = (bytes, type);
-                else Log.Warn($"Hanami Shimeji: the {kind} preview of {slug} isn't an image");
-            }
-            catch (ShimejiCatalogException ex) { Log.Info($"Hanami Shimeji: no {kind} preview for {slug}: {ex.Message}"); }
+            var address = new Uri(HanamiShimejiSource.ReleasesUrl + (page == 1 ? "" : $"&page={page}"));
+            var bytes = await ReadAsync(address, HanamiShimejiSource.MaxReleasesBytes, null, ct, what: "The releases list");
+            var list = UpdatePolicy.ParseReleases(System.Text.Encoding.UTF8.GetString(bytes));
+            all.AddRange(list);
+            if (list.Count < HanamiShimejiSource.ReleasesPerPage) break;
         }
-        if (result is { } r && _previewBytes + r.Item1.Length > MaxCachedPreviewBytes) return result;   // served, not kept
-        _previewBytes += result?.Item1.Length ?? 0;
-        _previews[(slug, kind)] = result;
-        return result;
+        return all;
     }
 
     /// <summary>
@@ -108,7 +107,7 @@ public sealed class HanamiShimejiClient
         var current = address;
         for (var hop = 0; ; hop++)
         {
-            if (hop == 0 ? !HanamiShimejiSource.IsAllowedUrl(current) : !HanamiShimejiSource.IsAllowedRedirect(current))
+            if (hop == 0 ? !(HanamiShimejiSource.IsAllowedUrl(current) || HanamiShimejiSource.IsReleasesUrl(current)) : !HanamiShimejiSource.IsAllowedRedirect(current))
                 throw new ShimejiCatalogException($"{what} is on an address Hanami doesn't download from.");
             HttpResponseMessage response;
             try { response = await _http.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, ct); }

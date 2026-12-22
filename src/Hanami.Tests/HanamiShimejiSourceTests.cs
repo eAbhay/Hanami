@@ -9,7 +9,7 @@ using Xunit;
 namespace Hanami.Tests;
 
 /// <summary>
-/// The Hanami Shimeji catalogue: reading catalog.json as untrusted input, the page's addresses, the checksum, "Added", the
+/// The Hanami Shimeji catalogue: reading catalog.json as untrusted input, the website's addresses, the checksum, "Added", the
 /// credit, and the client's download path (local mirror and a fake network), all with small synthetic packs.
 /// </summary>
 public sealed class HanamiShimejiSourceTests : IDisposable
@@ -56,13 +56,8 @@ public sealed class HanamiShimejiSourceTests : IDisposable
         var p = Assert.Single(catalog.Packs);
         Assert.Equal(0, catalog.Dropped);
         Assert.Equal(("demo-cat", "Demo Cat", "1.0.0", "Ana Artist"), (p.Slug, p.Name, p.Version, p.AuthorName));
-        Assert.Equal(("Demo", "Demo Game", "Demo Studio"), (p.CharacterName, p.CharacterSource, p.RightsHolder));
-        Assert.Equal(("fan-work-policy", 256, 256, 46), (p.LicenceBasis, p.FrameWidth, p.FrameHeight, p.Frames.Count));
-        Assert.Equal(new PetCapabilities(true, true, true, true), p.Capabilities);
         Assert.Equal(1900633, p.SizeBytes);
         Assert.Equal(Release + "Demo-Cat.zip", p.DownloadUrl.AbsoluteUri);
-        Assert.Equal(Release + "preview.gif", p.PreviewAnimation!.AbsoluteUri);
-        Assert.Equal(["demo", "cat"], p.Tags);   // a tag that isn't a slug is dropped
         Assert.Equal(new PetSource { Site = "hanami-shimeji", Slug = "demo-cat", SubmittedBy = "Ana Artist" }.SubmittedBy, p.ToSource().SubmittedBy);
     }
 
@@ -80,13 +75,7 @@ public sealed class HanamiShimejiSourceTests : IDisposable
         { "slug with dots", e => e["slug"] = "../x" },
         { "no name", e => e.Remove("name") },
         { "no author", e => e.Remove("author") },
-        { "no rights holder", e => e["character"]!.AsObject().Remove("rightsHolder") },
-        { "unknown licence basis", e => e["licence"]!["basis"] = "trust-me" },
-        { "no attribution", e => e["attribution"] = "   " },
         { "bad version", e => e["version"] = "v1" },
-        { "tiny frames", e => e["frameSize"]!["width"] = 8 },
-        { "frame 47", e => e["frames"]!.AsArray().Add(47) },
-        { "missing walk frames", e => e["frames"] = new JsonArray(1, 11, 12) },
         { "short checksum", e => e["download"]!["sha256"] = "abc" },
         { "uppercase checksum", e => e["download"]!["sha256"] = new string('A', 64) },
         { "oversized", e => e["download"]!["sizeBytes"] = HanamiShimejiSource.MaxDownloadBytes + 1 },
@@ -94,9 +83,6 @@ public sealed class HanamiShimejiSourceTests : IDisposable
         { "http download", e => e["download"]!["url"] = "http://github.com/eAbhay/Hanami-Shimeji/releases/download/x/a.zip" },
         { "other repo", e => e["download"]!["url"] = "https://github.com/someone/else/releases/download/x/a.zip" },
         { "other host", e => e["download"]!["url"] = "https://evil.example/eAbhay/Hanami-Shimeji/a.zip" },
-        { "no preview", e => e.Remove("preview") },
-        { "preview elsewhere", e => e["preview"]!["image"] = "https://evil.example/p.png" },
-        { "no capabilities", e => e.Remove("capabilities") },
     };
 
     [Theory]
@@ -119,76 +105,50 @@ public sealed class HanamiShimejiSourceTests : IDisposable
         Assert.Throws<FormatException>(() => HanamiShimejiSource.ParseCatalog(json, CatalogAddress));
 
     [Fact]
-    public void ParseCatalog_CleansText_DropsDuplicates_AndResolvesRelativePreviews()
+    public void ParseCatalog_CleansText_DropsDuplicates_AndResolvesRelativeDownloads()
     {
         var e = Entry();
         e["name"] = "  Demo\u0000 Cat\u202E  ";
-        e["description"] = new string('x', 900);
-        e["preview"]!["image"] = "../packs/demo-cat/preview.png";
-        e["preview"]!["animation"] = "https://evil.example/a.gif";   // optional preview elsewhere: just left out
-        e["author"]!["url"] = "javascript:alert(1)";
+        e["author"]!["name"] = new string('x', 900);
+        e["download"]!["url"] = "../packs/demo-cat/Demo-Cat.zip";
         var catalog = HanamiShimejiSource.ParseCatalog(Catalog(e, Entry()), CatalogAddress);
         var p = Assert.Single(catalog.Packs);
         Assert.Equal(1, catalog.Dropped);   // the second entry has the same slug
         Assert.Equal("Demo Cat", p.Name);
-        Assert.Equal(500, p.Description.Length);
-        Assert.Equal("https://raw.githubusercontent.com/eAbhay/Hanami-Shimeji/main/packs/demo-cat/preview.png", p.PreviewImage.AbsoluteUri);
-        Assert.Null(p.PreviewAnimation);
-        Assert.Null(p.AuthorUrl);
-    }
-
-    [Fact]
-    public void PageView_GivesThePageOnlyItsOwnPreviewPaths()
-    {
-        var p = HanamiShimejiSource.ParseCatalog(Catalog(Entry()), CatalogAddress).Packs[0];
-        var view = HanamiShimejiSource.PageView(p, added: true);
-        Assert.Equal("/preview/demo-cat/animation", (string?)view["previews"]!["animation"]);
-        Assert.Equal("/preview/demo-cat/contactSheet", (string?)view["previews"]!["contactSheet"]);
-        Assert.True((bool)view["added"]!);
-        Assert.DoesNotContain("releases/download", view.ToJsonString());   // no preview or download address reaches the page
-        Assert.Equal("https://github.com/ana", (string?)view["author"]!["url"]);   // only the author's link, opened outside
+        Assert.Equal(80, p.AuthorName.Length);
+        Assert.Equal("https://eabhay.github.io/Hanami-Shimeji/packs/demo-cat/Demo-Cat.zip", p.DownloadUrl.AbsoluteUri);
     }
 
     // ---- addresses --------------------------------------------------------------------------------
 
     [Theory]
-    [InlineData("https://shimeji.hanami/#pack=omen-cat", "omen-cat")]
-    [InlineData("https://shimeji.hanami/#view=grid&pack=omen-cat", "omen-cat")]
-    [InlineData("https://SHIMEJI.hanami/?x=1#pack=a1-b2", "a1-b2")]
-    public void ItemFromUrl_ReadsThePackPage(string url, string slug) => Assert.Equal(slug, HanamiShimejiSource.ItemFromUrl(url));
+    [InlineData("https://eabhay.github.io/Hanami-Shimeji/#pack=omen-cat", "omen-cat")]
+    [InlineData("https://eabhay.github.io/Hanami-Shimeji/#view=grid&pack=omen-cat", "omen-cat")]
+    [InlineData("https://EABHAY.github.io/Hanami-Shimeji/?x=1#pack=a1-b2", "a1-b2")]
+    [InlineData("https://eabhay.github.io/Hanami-Shimeji/", null)]
+    [InlineData("https://eabhay.github.io/Hanami-Shimeji/#catalogue", null)]
+    [InlineData("https://eabhay.github.io/Hanami-Shimeji/#pack=", null)]
+    [InlineData("https://eabhay.github.io/Hanami-Shimeji/#pack=Omen%20Cat", null)]
+    [InlineData("https://eabhay.github.io/Hanami-Shimeji/#pack=..%2Fx", null)]
+    [InlineData("https://eabhay.github.io/Hanami-Shimeji/#notpack=omen-cat", null)]
+    [InlineData("https://eabhay.github.io/other/#pack=omen-cat", null)]
+    [InlineData("http://eabhay.github.io/Hanami-Shimeji/#pack=omen-cat", null)]
+    [InlineData("https://github.com/eAbhay/Hanami-Shimeji/#pack=omen-cat", null)]
+    [InlineData("not a url", null)]
+    [InlineData(null, null)]
+    public void ItemFromUrl_ReadsThePackOfTheSitesDetails(string? url, string? slug) => Assert.Equal(slug, HanamiShimejiSource.ItemFromUrl(url));
 
     [Theory]
-    [InlineData("https://shimeji.hanami/")]
-    [InlineData("https://shimeji.hanami/#")]
-    [InlineData("https://shimeji.hanami/#pack=")]
-    [InlineData("https://shimeji.hanami/#pack=Omen%20Cat")]
-    [InlineData("https://shimeji.hanami/#pack=..%2Fx")]
-    [InlineData("https://shimeji.hanami/#notpack=omen-cat")]
-    [InlineData("https://shimeji.hanami/other#pack=omen-cat")]
-    [InlineData("http://shimeji.hanami/#pack=omen-cat")]
-    [InlineData("https://shimeji.hanami.evil.example/#pack=omen-cat")]
-    [InlineData("https://eabhay.github.io/Hanami-Shimeji/#pack=omen-cat")]
-    [InlineData("not a url")]
-    [InlineData(null)]
-    public void ItemFromUrl_IsNullElsewhere(string? url) => Assert.Null(HanamiShimejiSource.ItemFromUrl(url));
-
-    [Theory]
-    [InlineData("https://shimeji.hanami/get/omen-cat", "omen-cat")]
-    [InlineData("https://shimeji.hanami/get/omen-cat/", "omen-cat")]
-    [InlineData("https://shimeji.hanami/get/Omen-Cat", null)]
-    [InlineData("https://shimeji.hanami/get/", null)]
-    [InlineData("https://shimeji.hanami/get/a/b", null)]
-    [InlineData("https://elsewhere.example/get/omen-cat", null)]
-    public void ItemFromGetUrl_OnlyThePagesOwnLink(string url, string? slug) => Assert.Equal(slug, HanamiShimejiSource.ItemFromGetUrl(new Uri(url)));
-
-    [Theory]
-    [InlineData("/preview/omen-cat/animation", "omen-cat", "animation")]
-    [InlineData("/preview/omen-cat/contactSheet", "omen-cat", "contactSheet")]
-    [InlineData("/preview/omen-cat/download", null, null)]
-    [InlineData("/preview/../x/image", null, null)]
-    [InlineData("/preview/omen-cat", null, null)]
-    public void PreviewFromPath_KnowsOnlyThePreviewKinds(string path, string? slug, string? kind) =>
-        Assert.Equal(slug is null ? null : (slug, kind!), HanamiShimejiSource.PreviewFromPath(path));
+    [InlineData("https://github.com/eAbhay/Hanami-Shimeji/releases/download/omen-cat-v1.0.2/Omen-Cat.zip", "omen-cat")]
+    [InlineData("https://github.com/eabhay/hanami-shimeji/releases/download/a1-v2-v10.0.0-rc.1/A.zip", "a1-v2")]
+    [InlineData("https://github.com/eAbhay/Hanami-Shimeji/releases/download/omen-cat-v1.0.2/preview.png", null)]
+    [InlineData("https://github.com/eAbhay/Hanami-Shimeji/releases/download/Omen-Cat-v1.0.2/Omen-Cat.zip", null)]
+    [InlineData("https://github.com/eAbhay/Hanami-Shimeji/releases/download/v1.0.2/Omen-Cat.zip", null)]
+    [InlineData("https://github.com/eAbhay/Hanami-Shimeji/releases/tag/omen-cat-v1.0.2", null)]
+    [InlineData("https://github.com/eAbhay/Hanami/releases/download/omen-cat-v1.0.2/Omen-Cat.zip", null)]
+    [InlineData("https://eabhay.github.io/eAbhay/Hanami-Shimeji/releases/download/omen-cat-v1.0.2/Omen-Cat.zip", null)]
+    [InlineData("http://github.com/eAbhay/Hanami-Shimeji/releases/download/omen-cat-v1.0.2/Omen-Cat.zip", null)]
+    public void ItemFromDownloadUrl_ReadsTheSitesDownloadLinks(string url, string? slug) => Assert.Equal(slug, HanamiShimejiSource.ItemFromDownloadUrl(new Uri(url)));
 
     [Theory]
     [InlineData("https://raw.githubusercontent.com/eAbhay/Hanami-Shimeji/main/data/catalog.json", true)]
@@ -211,13 +171,13 @@ public sealed class HanamiShimejiSourceTests : IDisposable
     public void IsAllowedRedirect_AddsGitHubsReleaseHosts(string url, bool allowed) => Assert.Equal(allowed, HanamiShimejiSource.IsAllowedRedirect(new Uri(url)));
 
     [Theory]
-    [InlineData("https://shimeji.hanami/", true)]
-    [InlineData("https://shimeji.hanami/get/x", true)]
-    [InlineData("https://github.com/eAbhay", false)]
-    [InlineData("http://shimeji.hanami/", false)]
-    public void TheTab_StaysOnItsOwnHost(string url, bool allowed) => Assert.Equal(allowed, HanamiShimejiSource.IsPageUrl(new Uri(url)));
+    [InlineData("https://eabhay.github.io/Hanami-Shimeji/", true)]
+    [InlineData("https://eabhay.github.io/another-site/", false)]
+    [InlineData("https://github.com/eAbhay/Hanami-Shimeji/blob/main/docs/SUBMISSIONS.md", false)]
+    [InlineData("http://eabhay.github.io/Hanami-Shimeji/", false)]
+    public void TheTab_StaysOnTheWebsite(string url, bool allowed) => Assert.Equal(allowed, HanamiShimejiSource.IsPageUrl(new Uri(url)));
 
-    // ---- checksum, images, added, credit ----------------------------------------------------------
+    // ---- checksum, added, credit ----------------------------------------------------------
 
     [Fact]
     public void ChecksumMatches_OnlyTheExactBytes()
@@ -229,17 +189,6 @@ public sealed class HanamiShimejiSourceTests : IDisposable
         Assert.False(HanamiShimejiSource.ChecksumMatches("hanamI"u8, sha));
         Assert.False(HanamiShimejiSource.ChecksumMatches(bytes, sha.ToUpperInvariant()));
         Assert.False(HanamiShimejiSource.ChecksumMatches(bytes, "nope"));
-    }
-
-    [Fact]
-    public void ImageType_KnowsPreviewFormats_AndNothingElse()
-    {
-        Assert.Equal("image/png", HanamiShimejiSource.ImageType(Png()));
-        Assert.Equal("image/gif", HanamiShimejiSource.ImageType("GIF89a......"u8));
-        Assert.Equal("image/webp", HanamiShimejiSource.ImageType("RIFF\0\0\0\0WEBPVP8 "u8));
-        Assert.Equal("image/jpeg", HanamiShimejiSource.ImageType(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }));
-        Assert.Null(HanamiShimejiSource.ImageType("<svg onload=alert(1)>"u8));
-        Assert.Null(HanamiShimejiSource.ImageType("<html>"u8));
     }
 
     [Fact]
@@ -304,18 +253,6 @@ public sealed class HanamiShimejiSourceTests : IDisposable
         var pack = (await client.CatalogAsync()).Find("demo-cat")!;
         var ex = await Assert.ThrowsAsync<ShimejiCatalogException>(() => client.DownloadPackAsync(pack, Path.Combine(_dir, "got.zip")));
         Assert.Contains("isn't available any more", ex.Message);
-    }
-
-    [Fact]
-    public async Task LocalMirror_ServesOnlyRealImagesAsPreviews()
-    {
-        var (_, client) = Mirror();
-        File.WriteAllBytes(Path.Combine(_dir, "mirror", "preview.png"), Png());
-        File.WriteAllText(Path.Combine(_dir, "mirror", "preview.gif"), "<script>not a gif</script>");
-        Assert.Equal("image/png", (await client.PreviewAsync("demo-cat", "image"))?.Type);
-        Assert.Null(await client.PreviewAsync("demo-cat", "animation"));
-        Assert.Null(await client.PreviewAsync("demo-cat", "contactSheet"));   // no such file
-        Assert.Null(await client.PreviewAsync("no-such-pack", "image"));
     }
 
     [Fact]
@@ -399,6 +336,115 @@ public sealed class HanamiShimejiSourceTests : IDisposable
         var client = new HanamiShimejiClient(http: new HttpClient(new FakeNet()));   // every request fails to connect
         var ex = await Assert.ThrowsAsync<ShimejiCatalogException>(() => client.CatalogAsync());
         Assert.Contains("Couldn't reach", ex.Message);
+    }
+
+    // ---- the latest release -------------------------------------------------------------------------
+
+    private const string NewSha = "aa1f2ccbd774d35a337c2cf95663c9c944bda458841f57ad937c97dd5680c38b";
+
+    /// <summary>A release as GitHub's API lists it: the ZIP and a preview.</summary>
+    private static JsonObject ReleaseJson(string tag, bool beta = false, string sha = NewSha, long size = 1234, bool draft = false)
+    {
+        var at = $"https://github.com/eAbhay/Hanami-Shimeji/releases/download/{tag}/";
+        JsonObject Asset(string name, long bytes, string digest) => new() { ["name"] = name, ["size"] = bytes, ["digest"] = "sha256:" + digest, ["browser_download_url"] = at + name };
+        return new JsonObject
+        {
+            ["tag_name"] = tag, ["draft"] = draft, ["prerelease"] = beta,
+            ["assets"] = new JsonArray(Asset("Demo-Cat.zip", size, sha), Asset("preview.png", 10, NewSha)),
+        };
+    }
+
+    private static string Releases(params JsonNode[] releases) => new JsonArray(releases).ToJsonString();
+
+    private static ShimejiCatalogPack Latest(params JsonNode[] releases) =>
+        Assert.Single(HanamiShimejiSource.WithLatestReleases(HanamiShimejiSource.ParseCatalog(Catalog(Entry()), CatalogAddress), UpdatePolicy.ParseReleases(Releases(releases))).Packs);
+
+    [Fact]
+    public void Latest_TakesTheHighestBeta_WhileThereIsNoProperRelease()
+    {
+        var p = Latest(ReleaseJson("demo-cat-v1.0.9", beta: true), ReleaseJson("demo-cat-v1.0.10", beta: true), ReleaseJson("demo-cat-v1.0.0", beta: true));
+        Assert.Equal(("1.0.10", NewSha, 1234L), (p.Version, p.Sha256, p.SizeBytes));
+        Assert.EndsWith("/demo-cat-v1.0.10/Demo-Cat.zip", p.DownloadUrl.AbsoluteUri);
+    }
+
+    [Fact]
+    public void Latest_PrefersAProperRelease_OverANewerBeta_InAnyOrder()
+    {
+        JsonNode[] list = [ReleaseJson("demo-cat-v2.0.0", beta: true), ReleaseJson("demo-cat-v1.1.0"), ReleaseJson("demo-cat-v1.2.0"), ReleaseJson("demo-cat-v1.3.0-rc.1")];
+        Assert.Equal("1.2.0", Latest(list.Select(n => n.DeepClone()).ToArray()).Version);
+        Assert.Equal("1.2.0", Latest(list.Reverse().Select(n => n.DeepClone()).ToArray()).Version);
+    }
+
+    [Fact]
+    public void Latest_KeepsTheCataloguesOwnChecksum_ForTheVersionItDescribes() =>
+        Assert.Equal(Entry()["download"]!["sha256"]!.GetValue<string>(), Latest(ReleaseJson("demo-cat-v1.0.0", beta: true)).Sha256);
+
+    [Fact]
+    public void Latest_IgnoresReleasesItCannotUse()
+    {
+        var noDigest = ReleaseJson("demo-cat-v3.0.0");
+        noDigest["assets"]![0]!.AsObject().Remove("digest");
+        var elsewhere = ReleaseJson("demo-cat-v3.0.1");
+        elsewhere["assets"]![0]!["browser_download_url"] = "https://evil.example/Demo-Cat.zip";
+        var noZip = ReleaseJson("demo-cat-v3.0.2");
+        noZip["assets"]!.AsArray().RemoveAt(0);
+        var p = Latest(noDigest, elsewhere, noZip, ReleaseJson("demo-cat-v3.0.3", size: HanamiShimejiSource.MaxDownloadBytes + 1),
+            ReleaseJson("demo-cat-v3.0.4", draft: true), ReleaseJson("demo-cat-vnext"), ReleaseJson("demo-v9.0.0"), ReleaseJson("other-demo-cat-v9.0.0"));
+        Assert.Equal("1.0.0", p.Version);
+        Assert.Equal(Release + "Demo-Cat.zip", p.DownloadUrl.AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData(HanamiShimejiSource.ReleasesUrl, true)]
+    [InlineData(HanamiShimejiSource.ReleasesUrl + "&page=2", true)]
+    [InlineData("https://api.github.com/repos/eAbhay/Hanami/releases?per_page=100", false)]
+    public void IsReleasesUrl_IsOnlyTheReleasesList(string url, bool allowed)
+    {
+        Assert.Equal(allowed, HanamiShimejiSource.IsReleasesUrl(new Uri(url)));
+        Assert.False(HanamiShimejiSource.IsAllowedUrl(new Uri(url)));   // never an address a pack may name
+    }
+
+    [Fact]
+    public async Task Remote_DownloadsTheLatestRelease_NotTheCataloguesVersion()
+    {
+        var zip = PackZip();
+        var net = new FakeNet
+        {
+            [HanamiShimejiSource.CatalogUrl] = Ok(Catalog(Entry())),
+            [HanamiShimejiSource.ReleasesUrl] = Ok(Releases(ReleaseJson("demo-cat-v1.1.0", beta: true, HanamiShimejiSource.Sha256Hex(zip), zip.Length))),
+            ["https://github.com/eAbhay/Hanami-Shimeji/releases/download/demo-cat-v1.1.0/Demo-Cat.zip"] = Ok(zip),
+        };
+        var client = new HanamiShimejiClient(http: new HttpClient(net));
+        var pack = (await client.CatalogAsync()).Find("demo-cat")!;
+        Assert.Equal("1.1.0", pack.Version);
+        var dest = Path.Combine(_dir, "got.zip");
+        await client.DownloadPackAsync(pack, dest);
+        Assert.Equal(zip, File.ReadAllBytes(dest));
+    }
+
+    [Fact]
+    public async Task Remote_ReadsMoreThanOnePageOfReleases()
+    {
+        var first = Enumerable.Range(0, HanamiShimejiSource.ReleasesPerPage).Select(i => (JsonNode)ReleaseJson($"other-v1.0.{i}")).ToArray();
+        var net = new FakeNet
+        {
+            [HanamiShimejiSource.CatalogUrl] = Ok(Catalog(Entry())),
+            [HanamiShimejiSource.ReleasesUrl] = Ok(Releases(first)),
+            [HanamiShimejiSource.ReleasesUrl + "&page=2"] = Ok(Releases(ReleaseJson("demo-cat-v1.1.0"))),
+        };
+        Assert.Equal("1.1.0", (await new HanamiShimejiClient(http: new HttpClient(net)).CatalogAsync()).Find("demo-cat")!.Version);
+    }
+
+    [Fact]
+    public async Task Remote_WithoutTheReleasesList_UsesTheCatalogue_OrTheLastListRead()
+    {
+        var net = new FakeNet { [HanamiShimejiSource.CatalogUrl] = Ok(Catalog(Entry())) };
+        var client = new HanamiShimejiClient(http: new HttpClient(net));
+        Assert.Equal("1.0.0", (await client.CatalogAsync()).Find("demo-cat")!.Version);
+        net[HanamiShimejiSource.ReleasesUrl] = Ok(Releases(ReleaseJson("demo-cat-v1.1.0")));
+        Assert.Equal("1.1.0", (await client.CatalogAsync(refresh: true)).Find("demo-cat")!.Version);
+        net[HanamiShimejiSource.ReleasesUrl] = () => new HttpResponseMessage(HttpStatusCode.Forbidden);   // the hourly limit
+        Assert.Equal("1.1.0", (await client.CatalogAsync(refresh: true)).Find("demo-cat")!.Version);
     }
 
     // ---- helpers ----------------------------------------------------------------------------------
