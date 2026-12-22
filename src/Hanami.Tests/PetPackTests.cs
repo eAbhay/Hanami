@@ -456,6 +456,33 @@ public sealed class PetPackTests : IDisposable
     }
 
     [Fact]
+    public void ReimportingAPack_FindsTheOldOne_AndTakingOverKeepsItsPlaceCreditAndPets()
+    {
+        var old = _pets.Add("Omen Cat", AllRequired.ToDictionary(n => n, _ => Png()), 32, 32);
+        _pets.SetSource(old, new PetSource { Site = HanamiShimejiSource.Site, Slug = "omen-cat", SubmittedBy = "Abhay" });
+        var other = _pets.Add("Shimeji", AllRequired.ToDictionary(n => n, _ => Png()), 32, 32);
+        var store = new SettingsStore(SettingsPath);
+        var pet = store.AddPet(old.Id);
+        store.AddPet(other.Id);
+
+        var added = Assert.Single(PetPackReader.ImportFolder(_pets, MakeSet(Path.Combine(_dir, "src", "omen cat"), AllRequired)).Imported);
+        Assert.Equal([old.Id], _pets.SameAs(added).Select(m => m.Id));     // same kind and name, case ignored
+        Assert.Empty(_pets.SameAs(other));                                   // a different name is not the same pet
+
+        store.RepointPets(old.Id, added.Id);
+        _pets.TakeOver(added, _pets.SameAs(added));
+
+        Assert.False(_pets.Exists(old.Id));
+        var now = _pets.Read(added.Id)!;
+        Assert.Equal(old.CreatedAt, now.CreatedAt);                          // keeps the old one's place in the list
+        Assert.Equal("omen-cat", now.Source?.Slug);                          // and its credit, having none of its own
+        var reloaded = new SettingsStore(SettingsPath).Current.Pets.Items;
+        Assert.Equal(added.Id, reloaded.Single(i => i.Id == pet.Id).PackId);   // the pet stays, on the new pack
+        Assert.Equal(2, reloaded.Count);
+        Assert.Equal(new[] { other.Id, added.Id }.Order(), _pets.Manifests().Select(m => m.Id).Order());   // no duplicate left
+    }
+
+    [Fact]
     public void PrunePets_DropsItemsWhosePackIsGone()
     {
         var store = new SettingsStore(SettingsPath);

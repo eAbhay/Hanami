@@ -409,6 +409,14 @@ public sealed class SettingsStore
         if (Current.Pets.Items.RemoveAll(p => p.PackId == packId) > 0) Save();
     }
 
+    /// <summary>A pack was replaced by a newer import: its pets keep their place and options and use the new pack.</summary>
+    public void RepointPets(string fromPackId, string toPackId)
+    {
+        var moved = 0;
+        foreach (var p in Current.Pets.Items.Where(p => p.PackId == fromPackId)) { p.PackId = toPackId; moved++; }
+        if (moved > 0) Save();
+    }
+
     /// <summary>Drops pets whose pack is gone.</summary>
     public void PrunePets(Func<string, bool> packExists)
     {

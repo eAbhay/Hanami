@@ -442,6 +442,30 @@ public sealed class PetLibrary
         return m;
     }
 
+    /// <summary>
+    /// Older packs that look like the same pet as <paramref name="added"/>: the same kind and name (ignoring case), oldest
+    /// first. Only a guess (many Shimeji-ee sets are simply called "Shimeji"), so the caller asks before replacing them.
+    /// </summary>
+    public List<PetPackManifest> SameAs(PetPackManifest added) =>
+        Manifests().Where(m => m.Id != added.Id && m.Kind == added.Kind && string.Equals(m.Name, added.Name, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(m => m.CreatedAt).ToList();
+
+    /// <summary>
+    /// Makes <paramref name="added"/> take the place of <paramref name="replaced"/>: it gets their spot in the list (the oldest
+    /// date) and, when it came without one, their credit; then they are deleted. The caller moves their pets over first.
+    /// The new pack keeps its own id, so nothing that cached the old frames (pets, the settings page) shows stale art.
+    /// </summary>
+    public PetPackManifest TakeOver(PetPackManifest added, IReadOnlyList<PetPackManifest> replaced)
+    {
+        if (replaced.Count == 0) return added;
+        added.CreatedAt = replaced.Min(m => m.CreatedAt);
+        added.Source ??= replaced.Select(m => m.Source).FirstOrDefault(s => s is not null);
+        File.WriteAllText(Path.Combine(DirOf(added.Id), "manifest.json"), JsonSerializer.Serialize(added, Json.FileOptions));
+        foreach (var m in replaced)
+            if (Exists(m.Id)) Directory.Delete(DirOf(m.Id), recursive: true);
+        return added;
+    }
+
     public void Rename(string id, string name)
     {
         var m = Read(id) ?? throw new InvalidOperationException("Pet pack not found.");

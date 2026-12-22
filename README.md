@@ -48,6 +48,7 @@ install, copies itself there and lives in the tray. See [Install](#install) for 
     Another tab, **Hanami Shimeji**, lists packs made for Hanami (animated preview, every frame, author and rights notes); Hanami checks each download
     against the catalogue's checksum before adding it. It will appear as the first tab once that catalogue is public (developers: see `docs/TESTING.md`).
   - **Import** takes a `.zip` or a folder, and you can also **drop** photos, videos, pet zips and folders anywhere on the settings window: Hanami sorts them itself.
+    Importing a pet with the same name as one you already have asks whether to replace it (its pets switch to the new one) or keep both.
   - Formats: **Petdex** pets (a `pet.json` and a sprite sheet), **shimeji.org** bundles (`manifest.json`, `animation.json` and numbered sprites, for computers or phones),
     and classic **Shimeji-ee** image sets (`shime1.png … shime46.png`, even when a pack's frames differ a little in size). Frame meanings come from the pack's own
     `conf/actions.xml` or a `hanami-pet.json` next to the images, else Shimeji-ee's default numbering. A few Shimeji-ee packs that name their images

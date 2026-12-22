@@ -802,6 +802,7 @@ public sealed class HanamiHost
             var result = await Task.Run(() => Directory.Exists(pack.Path) ? PetPackReader.ImportFolder(_petLibrary, pack.Path) : PetPackReader.ImportZip(_petLibrary, pack.Path));
             pets += result.Imported.Count;
             foreach (var reason in result.Rejected) rejected.Add((pack.Name, reason));
+            await OfferToReplaceAsync(result.Imported);
         }
         if (pets > 0) BroadcastState();
 
@@ -811,6 +812,42 @@ public sealed class HanamiHost
             ["pets"] = pets,
             ["rejected"] = new JsonArray(rejected.Select(r => (JsonNode)new JsonObject { ["name"] = r.name, ["reason"] = r.reason }).ToArray()),
         };
+    }
+
+    /// <summary>
+    /// After a hand import (Import or a drop): for each new pack named like one already in the library, asks whether it
+    /// replaces the old one. Yes moves the old pack's pets to the new one (same place and options) and deletes the old pack;
+    /// No keeps both. Asked rather than assumed, because different Shimeji-ee sets often share a name such as "Shimeji".
+    /// </summary>
+    private async Task OfferToReplaceAsync(IReadOnlyList<PetPackManifest> imported)
+    {
+        var changed = false;
+        foreach (var added in imported)
+        {
+            var same = _petLibrary.SameAs(added).Where(m => !imported.Any(i => i.Id == m.Id)).ToList();   // not one from this same import
+            if (same.Count == 0) continue;
+            var text = same.Count == 1
+                ? $"“{added.Name}” is already in your library. Replace it with the one you just imported?"
+                : $"There are already {same.Count} pets called “{added.Name}” in your library. Replace them with the one you just imported?";
+            text += "\n\nYes: pets using it switch to the new one.\nNo: keep both.";
+            var answer = _settingsWindow is { } owner
+                ? MessageBox.Show(owner, text, "Hanami", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes)
+                : MessageBox.Show(text, "Hanami", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes);
+            if (answer != MessageBoxResult.Yes) continue;
+            try
+            {
+                foreach (var old in same) _store.RepointPets(old.Id, added.Id);
+                _petLibrary.TakeOver(added, same);
+                Log.Info($"Pet import: {added.Id} replaced {string.Join(", ", same.Select(m => m.Id))}");
+                changed = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn($"Pet import: couldn't replace {added.Name}: {ex.Message}");   // both stay; the pets already use the new one
+                changed = true;
+            }
+        }
+        if (changed) await AfterSettingsChangedAsync();
     }
 
     /// <summary>Imports Petdex pets or Shimeji image sets from a folder or from .zip files; fails with the reasons when none was usable.</summary>
@@ -844,6 +881,7 @@ public sealed class HanamiHost
         var result = await Task.Run(work);
         foreach (var reason in result.Rejected) Log.Warn($"Pet import: {reason}");
         if (result.Imported.Count == 0) throw new InvalidOperationException(string.Join(" ", result.Rejected));
+        await OfferToReplaceAsync(result.Imported);
         BroadcastState();
         return new JsonObject
         {
