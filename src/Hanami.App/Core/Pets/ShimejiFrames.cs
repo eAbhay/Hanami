@@ -40,6 +40,9 @@ public static class ShimejiFrames
     public static readonly Pose[] SitLookUp = Seq(64, 128, (26, 250, 0, 0));
     public static readonly Pose[] SitDangleLegs = Seq(64, 112, (31, 5, 0, 0), (32, 15, 0, 0), (31, 5, 0, 0), (33, 15, 0, 0));
     public static readonly Pose[] Sprawl = Seq(64, 128, (21, 250, 0, 0));
+    /// <summary>Shimeji-ee's SitAndSpinHead, which many artists use for a longer sitting animation of their own.</summary>
+    public static readonly Pose[] SitSpinHead = Seq(64, 128,
+        (26, 5, 0, 0), (15, 5, 0, 0), (27, 5, 0, 0), (16, 5, 0, 0), (28, 5, 0, 0), (17, 5, 0, 0), (29, 5, 0, 0), (11, 5, 0, 0));
     public static readonly Pose[] Creep = Seq(64, 128, (20, 28, 0, 0), (20, 4, -2, 0), (21, 4, -2, 0), (21, 4, -1, 0), (21, 24, 0, 0));
 
     // ---- walls and ceilings --------------------------------------------------------------------

@@ -213,7 +213,7 @@ type PetPackInfo = {
 //   1. hanami-pet.json next to the images (our format), else
 //   2. the animations in conf/actions.xml next to the images (Shimeji-ee's own script format: Stand, Walk, Run, Sit,
 //      SitAndLookUp, Sprawl, Falling, Bouncing, GrabWall, ClimbWall (up, down), GrabCeiling, ClimbCeiling, Pinched
-//      (five conditions = the swing frames), Resisting; read as data, never run; a conf/ folder that isn't beside the
+//      (five conditions = the swing frames), Resisting, Creep, SitAndSpinHead; read as data, never run; a conf/ folder that isn't beside the
 //      images, such as the default one Shimeji-ee itself ships, is ignored), else
 //   3. the default numbering.
 // Imported maps are stored in the manifest and travel in .hanamipack files.
@@ -253,7 +253,10 @@ type PetMapping = {
   scale?: number;               // size next to other pets (0.4 = 40% of the usual standing height), on top of the
                                 // stand-height sizing; × the Size slider; bounded to 0.1–3, missing or not a number = 1
   animations?: Partial<Record<"stand" | "walk" | "run" | "sit" | "sitLookUp" | "sprawl" | "sleep" | "fall" | "bounce" |
-                              "grabWall" | "climbWallUp" | "climbWallDown" | "grabCeiling" | "climbCeiling" | "resist",
+                              "grabWall" | "climbWallUp" | "climbWallDown" | "grabCeiling" | "climbCeiling" | "resist" | "jump" | "sitDangle" |
+                              // extras, see "Extras" under Desktop pets behaviour:
+                              "wave" | "fidget1" | "fidget2" | "fidget3" | "fidget4" | "fidget5" | "sitIdle1" | "sitIdle2" | "creep" |
+                              "carry" | "dash" | "flop" | "wallLook" | "wallSlide" | "wallLeap" | "pullUp",
                               { frame: number; ticks: number;       // 1/25 s ticks
                                 anchorX: number; anchorY: number;   // the pet's feet (floor), hands (wall, ceiling)
                                 vx: number; vy: number;             // px per tick, for a pet facing left
@@ -564,6 +567,17 @@ at 25 Hz (`ShimejiFrames.TickRate`), and uses the frame table in `ShimejiFrames`
   side, steps off, sits at the edge with its legs dangling (`sitDangle`, 200 – 750 ticks) or hops to another window up to
   3 body heights away and 1.5 higher or lower. Shaking a window a pet stands on (reversing at over 25 px/tick twice within
   15 ticks, or one jerk over 60 px) throws the pet off.
+- **Extras** (`PetAnimations.Extra`; Shimeji packs only, Petdex pets and bundles keep the rules above): animations a pack may have
+  beyond the basics. A pack without one, or without all of its frames, behaves as if it didn't exist. When a pet on a floor picks what
+  to do next, it plays a floor extra with a chance of 35 % (calm 20 %, lively 45 %), drawn from a shuffled bag so that each one
+  gets its turn before any repeats: `wave`, `fidget1`–`fidget5` (standing), `sitIdle1`, `sitIdle2`, `creep`, `carry`, `dash`, `flop`.
+  `wave` also answers about half of the clicks; `flop` also replaces the dizzy sprawl and one in four hard landings. Under Stay here
+  the walking ones wait. On a wall, every other chance: `wallLook` while holding on, `wallSlide` instead of climbing down,
+  `wallLeap` when letting go, `pullUp` (anchored at the hands; the pet hangs from the top edge, `PetState.PullUp`) instead of climbing
+  over the top of a window. Where they come from: the pack's own map; else, for a pack carrying the Hanami Shimeji map (`wave` 29, `fidget1`–`4` 40, 41, 42, 46,
+  default `stand` and `walk`), the layout all those packs are drawn to (`HanamiFrames`: 15 look, 16 slide, 17 leap, 20–21 creep, 27 and 28 sitting,
+  34–35 carry, 36–37 pull-up, 38–39 flop, 42–43 dash, 44 `fidget5`); else, for a pack with the default numbering, Shimeji-ee's Creep (20, 21) and
+  SitAndSpinHead (`sitIdle1`: 26, 15, 27, 16, 28, 17, 29, 11).
 - **Companions**: with `pets.socialize` and two or more pets (`PetSocial`, checked every 10 ticks): two free pets within
   90 px on the same surface, past their pair cooldown (60 s; calm 120 s, lively 30 s), face each other with hearts for about
   2 s, then (40 %) both sit for 5 – 15 s, (30 %) one follows the other for up to 15 s keeping a gap of 70 px, or (30 %) they

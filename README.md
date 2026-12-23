@@ -63,6 +63,8 @@ install, copies itself there and lives in the tray. See [Install](#install) for 
   Right-click: Sit / Sleep / Stay here / Follow me / Hide pets. They never move or resize your windows, hide while a fullscreen app or the screensaver is up, and freeze
   when the power rules pause Hanami. Size, activity (calm / normal / lively), "climb windows" and "play together" are on the Pets tab, which also has the Show pets
   switch; "Hide pets" / "Show pets" in the tray menu and a pet's right-click menu flip that same switch.
+  - **Extras.** Pets whose pack has the frames also do something special now and then: wave, stretch, sneak, trot along carrying something, dash off, flop on
+    their face, slide down or leap off a wall, and pull themselves up onto a window. Every one gets its turn; packs without those frames simply skip them.
   - **Petdex pets** run, climb (on their running frames, upright), jump and fall; they wave when clicked, sit on their "waiting" row, sleep and lie down on their
     "failed" row, and now and then do something from their running, review and turning rows. They never hang from a ceiling, and a pet whose sheet lacks the sitting
     or sleeping row simply doesn't sit or sleep. Shimeji-ee sets and bundles do whatever their frames allow, ceilings included.

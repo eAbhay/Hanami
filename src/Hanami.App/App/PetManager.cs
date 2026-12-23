@@ -218,7 +218,8 @@ public sealed class PetManager : IDisposable
         pet.Ps = PetSize.ScaleFor(pet.Frames.StandHeight, settings.Scale, ScaleAt(x ?? 0, y ?? 0), pet.Frames.PackScale);
         pet.Activity = settings.Activity;
         pet.Brain = new PetBrain(new PetProfile(pet.Frames.Caps, pet.Frames.Set, pet.Ps, settings.Activity, pet.Frames.Anims,
-            BodyHeight: pet.Frames.BodyHeight(pet.Ps), Petdex: pet.Frames.IsPetdex, HoldOffset: pet.Frames.HoldOffset(pet.Ps)), new Random(_rng.Next()));
+            BodyHeight: pet.Frames.BodyHeight(pet.Ps), Petdex: pet.Frames.IsPetdex, HoldOffset: pet.Frames.HoldOffset(pet.Ps),
+            AnchorScale: pet.Frames.Anims.ImagePixels ? 1 : pet.Frames.Height / 128.0), new Random(_rng.Next()));
         pet.Brain.Stay = pet.Stay;
         if (pet.Follow) pet.Brain.SetFollowCursor(true);
         pet.Stroking = false;

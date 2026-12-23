@@ -25,7 +25,9 @@ public sealed class PoseDef
 /// leaves out use the default Shimeji-ee table. Animation names: stand, walk, run, sit, sitLookUp, sprawl, sleep, fall,
 /// bounce, grabWall, climbWallUp, climbWallDown, grabCeiling, climbCeiling, resist, jump, sitDangle (the last two fall back
 /// to the pack's own fall / sit when a pack maps animations but not these); <c>swing</c> = the five frames shown
-/// while dragged (far left … far right).
+/// while dragged (far left … far right). Extras, which a pet plays now and then when its pack has them and does without
+/// otherwise: wave, fidget1–fidget5 (standing), sitIdle1, sitIdle2, creep, carry, dash, flop (lying), wallLook, wallSlide,
+/// wallLeap (off a wall), pullUp (onto a window; anchored at the hands).
 /// </summary>
 public sealed class PetMapping
 {
@@ -48,9 +50,10 @@ public sealed class PetAnimations
 {
     public static readonly string[] Names =
         ["stand", "walk", "run", "sit", "sitLookUp", "sprawl", "sleep", "fall", "bounce", "grabWall", "climbWallUp", "climbWallDown",
-         "grabCeiling", "climbCeiling", "resist", "jump", "sitDangle", "wave", "fidget1", "fidget2", "fidget3", "fidget4"];
+         "grabCeiling", "climbCeiling", "resist", "jump", "sitDangle", "wave", "fidget1", "fidget2", "fidget3", "fidget4", "fidget5",
+         "sitIdle1", "sitIdle2", "creep", "carry", "dash", "flop", "wallLook", "wallSlide", "wallLeap", "pullUp"];
 
-    public static readonly PetAnimations Default = new();
+    public static readonly PetAnimations Default = CreateDefault();
 
     private readonly Dictionary<string, Pose[]> _a = new()
     {
@@ -60,10 +63,23 @@ public sealed class PetAnimations
         ["climbWallUp"] = ShimejiFrames.ClimbWallUp, ["climbWallDown"] = ShimejiFrames.ClimbWallDown,
         ["grabCeiling"] = ShimejiFrames.GrabCeiling, ["climbCeiling"] = ShimejiFrames.ClimbCeiling, ["resist"] = ShimejiFrames.Resist,
         ["jump"] = ShimejiFrames.Jump, ["sitDangle"] = ShimejiFrames.SitDangleLegs,
-        // Only Petdex packs and bundles have these; for the rest they are the stand pose, so asking for it is always safe.
-        // (The fidgets are extra things to do while standing; the default table has none, see Fidgets.)
-        ["wave"] = ShimejiFrames.Stand, ["fidget1"] = ShimejiFrames.Stand, ["fidget2"] = ShimejiFrames.Stand, ["fidget3"] = ShimejiFrames.Stand, ["fidget4"] = ShimejiFrames.Stand,
+        // The extras aren't here: a pack has them or it doesn't (see Extra).
     };
+
+    /// <summary>The extras this pack has.</summary>
+    private readonly Dictionary<string, Pose[]> _extras = new();
+
+    /// <summary>Shimeji-ee's own numbering also defines a creep and a second sitting animation.</summary>
+    private static PetAnimations CreateDefault()
+    {
+        var a = new PetAnimations();
+        a._extras["creep"] = ShimejiFrames.Creep;
+        a._extras["sitIdle1"] = ShimejiFrames.SitSpinHead;
+        return a;
+    }
+
+    /// <summary>An animation only some packs have (wave, a fidget, carry …), or null when this one doesn't.</summary>
+    public Pose[]? Extra(string name) => _extras.GetValueOrDefault(name);
 
     /// <summary>The five dragged frames: far left, left, centre, right, far right (relative to the cursor).</summary>
     public int[] Swing { get; private set; } = [9, 7, 1, 8, 10];
@@ -88,9 +104,9 @@ public sealed class PetAnimations
     public Pose[] Resist => _a["resist"];
     public Pose[] Jump => _a["jump"];
     public Pose[] SitDangle => _a["sitDangle"];
-    /// <summary>Played on a click or stroke by Petdex pets (the stand pose elsewhere).</summary>
-    public Pose[] Wave => _a["wave"];
-    /// <summary>Extra animations a pet plays now and then while standing (a Petdex pet's running, review and turning rows); empty for Shimeji packs.</summary>
+    /// <summary>Played on a click or stroke by Petdex pets, and on some clicks by the rest (the stand pose when a pack has none).</summary>
+    public Pose[] Wave => Extra("wave") ?? Stand;
+    /// <summary>Extra animations a pet plays now and then while standing (a Petdex pet's running, review and turning rows, a Hanami Shimeji pack's stretches).</summary>
     public IReadOnlyList<Pose[]> Fidgets { get; private set; } = [];
 
     /// <summary>The swing frame while dragged (same thresholds as Shimeji's Pinched action).</summary>
@@ -121,19 +137,26 @@ public sealed class PetAnimations
         if (mapping.ImagePixels)
         {
             // Everything the pack leaves out falls back to the default table, expressed in the same (image pixel) units.
-            foreach (var key in Names)
+            foreach (var key in Default._a.Keys)
                 result._a[key] = Default._a[key].Select(p => p with { AnchorX = (int)Math.Round(p.AnchorX * kx), AnchorY = (int)Math.Round(p.AnchorY * ky) }).ToArray();
         }
-        else foreach (var key in Names) result._a[key] = Default._a[key];
+        if (mapping.Animations is not { Count: > 0 })
+            foreach (var (key, poses) in Default._extras)       // only the swing frames are the pack's own
+                result._extras[key] = mapping.ImagePixels
+                    ? poses.Select(p => p with { AnchorX = (int)Math.Round(p.AnchorX * kx), AnchorY = (int)Math.Round(p.AnchorY * ky) }).ToArray() : poses;
+        if (HanamiFrames.Matches(mapping))
+            foreach (var (key, poses) in HanamiFrames.For(frameWidth, frameHeight)) result._extras[key] = poses;
 
         var defined = new HashSet<string>();
         foreach (var (name, poses) in mapping.Animations ?? new())
         {
             if (Array.IndexOf(Names, name) < 0 || poses is not { Count: > 0 }) continue;
-            result._a[name] = poses.Where(p => p.Frame is >= 1 and <= ShimejiFrames.MaxFrameNumber)
+            var own = poses.Where(p => p.Frame is >= 1 and <= ShimejiFrames.MaxFrameNumber)
                 .Select(p => new Pose(p.Frame, Math.Clamp(p.Ticks, 1, 1000), p.AnchorX, p.AnchorY, Math.Clamp(p.Vx, -40, 40), Math.Clamp(p.Vy, -40, 40), p.Mirror,
                     p.Twin is >= 1 and <= ShimejiFrames.MaxFrameNumber ? p.Twin : 0)).ToArray();
-            if (result._a[name].Length == 0) result._a[name] = Default._a[name]; else defined.Add(name);
+            if (own.Length == 0) continue;
+            (result._a.ContainsKey(name) ? result._a : result._extras)[name] = own;
+            defined.Add(name);
         }
         // A pack that maps stand/sprawl but not sleep sleeps on its sprawl pose.
         if (!defined.Contains("sleep") && defined.Contains("sprawl")) result._a["sleep"] = result._a["sprawl"];
@@ -144,7 +167,7 @@ public sealed class PetAnimations
             if (!defined.Contains("jump")) result._a["jump"] = result._a["fall"];
             if (!defined.Contains("sitDangle")) result._a["sitDangle"] = result._a["sit"];
         }
-        result.Fidgets = Names.Where(n => n.StartsWith("fidget", StringComparison.Ordinal) && defined.Contains(n)).Select(n => result._a[n]).ToList();
+        result.Fidgets = Names.Where(n => n.StartsWith("fidget", StringComparison.Ordinal)).Select(result.Extra).OfType<Pose[]>().ToList();
         if (mapping.Swing is { Count: 5 } sw && sw.All(n => n is >= 1 and <= ShimejiFrames.MaxFrameNumber)) result.Swing = sw.ToArray();
         return result;
     }
@@ -155,7 +178,7 @@ public sealed class PetAnimations
 
     /// <summary>
     /// Reads the animations Hanami uses out of a pack's own <c>actions.xml</c> (<c>Stand, Walk, Run, Sit, SitAndLookUp,
-    /// Sprawl, Falling, Bouncing, GrabWall, ClimbWall, GrabCeiling, ClimbCeiling, Pinched, Resisting</c>). Anything it
+    /// Sprawl, Falling, Bouncing, GrabWall, ClimbWall, GrabCeiling, ClimbCeiling, Pinched, Resisting, Creep, SitAndSpinHead</c>). Anything it
     /// doesn't define, or defines with images not named shime&lt;N&gt;.png, stays default. Null when the XML is unreadable
     /// or defines none of them.
     /// </summary>
@@ -200,6 +223,7 @@ public sealed class PetAnimations
         Take("climbWallUp", "ClimbWall", 0); Take("climbWallDown", "ClimbWall", 1);
         Take("grabCeiling", "GrabCeiling"); Take("climbCeiling", "ClimbCeiling"); Take("resist", "Resisting");
         Take("jump", "Jumping"); Take("sitDangle", "SitAndDangleLegs");
+        Take("creep", "Creep"); Take("sitIdle1", "SitAndSpinHead");
 
         List<int>? swing = null;
         var pinched = Animations("Pinched");

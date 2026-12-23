@@ -582,7 +582,7 @@ public sealed class PetBehaviourTests
         f.Meet(1000, new MeetPlan(MeetKind.Follow, 200));
         Run(f, world, 50);
         Assert.Equal(PetState.FollowPet, f.State);
-        for (var i = 0; i < 300; i++) { f.PetTargetX = 1000; f.Step(world); }
+        for (var i = 0; i < 190; i++) { f.PetTargetX = 1000; f.Step(world); }   // still within its 200 ticks
         Assert.InRange(1000 - f.X, 50, 100);          // about 70 px behind, not on top of it
 
         var timed = Standing(world, 500, 1);

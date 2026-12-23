@@ -3,7 +3,7 @@ namespace Hanami.Core.Pets;
 public enum PetState
 {
     Stand, Walk, Run, Sit, Lie, Sleep, Fall, Land, Dragged, Thrown, React, GrabWall, ClimbWall, GrabCeiling, ClimbCeiling, Chase,
-    Jump, Seek, Perch, Meet, FollowPet, Stroked,
+    Jump, Seek, Perch, Meet, FollowPet, Stroked, PullUp,
 }
 
 public enum PetCommand { Sit, Sleep }
@@ -20,10 +20,11 @@ public readonly record struct MeetPlan(MeetKind Kind, int Ticks);
 /// How a pet behaves: from the pack (what its frames allow) and the settings. <paramref name="BodyHeight"/> is the pet's
 /// height in physical px (0 = 128 px at the pixel scale); it decides what is "in the way" and how far a jump reaches.
 /// <paramref name="HoldOffset"/> is how far below the cursor the feet hang while the pet is carried, in physical px, so the
-/// cursor holds the top of the pet (0 = the cursor holds the feet).
+/// cursor holds the top of the pet (0 = the cursor holds the feet). <paramref name="AnchorScale"/> turns the poses' anchors
+/// into image pixels.
 /// </summary>
 public sealed record PetProfile(PetCapabilities Caps, IReadOnlySet<int> Frames, double PixelScale, string Activity = "normal",
-    PetAnimations? Animations = null, double BodyHeight = 0, bool Petdex = false, double HoldOffset = 0);
+    PetAnimations? Animations = null, double BodyHeight = 0, bool Petdex = false, double HoldOffset = 0, double AnchorScale = 1);
 
 /// <summary>
 /// One pet's state machine and physics, in physical screen pixels, stepped at a fixed 25 Hz
@@ -37,7 +38,8 @@ public sealed class PetBrain
     private readonly Random _rng;
     private readonly double _ps;
     private readonly PetAnimations _a;
-    private readonly Pose[] _reactPoses;
+    private readonly Pose[] _clickPoses;
+    private Pose[] _reactPoses;                 // what this click plays: the above or a wave
     private readonly HashSet<int> _standFrames;
     private readonly int _hangFrame;            // shown while carried in place of a standing frame
     private readonly Pose[] _heldStill;         // the resist animation without standing frames: carried and held still
@@ -75,6 +77,9 @@ public sealed class PetBrain
     private MeetPlan _meetPlan;
     private int _followTicks;            // follow-the-cursor time left
     private bool _strokeSit;
+    private bool _pullUp;                // this climb ends with a pull-up onto the window
+    private readonly Dictionary<string, bool> _turns = new();   // whether each wall extra played at its last chance
+    private readonly List<string> _extraBag = new();   // the floor extras still to come this round, shuffled
 
     private const int ShakeWindow = 15;
 
@@ -143,7 +148,7 @@ public sealed class PetBrain
         var st = _a.Stand[0];   // held and reacting poses stand where the standing pose does
         Pose At(int frame, int ticks) => new(frame, ticks, st.AnchorX, st.AnchorY, 0, 0, st.Mirror);
         // A click: the swing frames for Shimeji; a Petdex pet waves.
-        _reactPoses = profile.Petdex ? _a.Wave : [At(sw[0], 5), At(sw[1], 5), At(sw[2], 5), At(sw[3], 5), At(sw[4], 5), At(sw[2], 8)];
+        _reactPoses = _clickPoses = profile.Petdex ? _a.Wave : [At(sw[0], 5), At(sw[1], 5), At(sw[2], 5), At(sw[3], 5), At(sw[4], 5), At(sw[2], 8)];
         // While carried the pet never shows its standing image (Shimeji-ee's centre swing frame and its resting struggle
         // frame are shime1, which looks like it let go and stood up in mid-air): it hangs on the first struggle frame instead.
         _standFrames = _a.Stand.Select(p => p.Frame).ToHashSet();
@@ -236,6 +241,7 @@ public sealed class PetBrain
             _reactTicks = 0;
             _calmTicks = 0;
             Vx = 0;
+            _reactPoses = Extra("wave") is { } wave && _rng.Next(2) == 0 ? wave : _clickPoses;
             SetAnim(_reactPoses);
         }
     }
@@ -342,6 +348,7 @@ public sealed class PetBrain
             case PetState.Stroked: if (--_stateTicks <= 0) EndStroke(); break;
             case PetState.GrabWall: if (!Stay && --_stateTicks <= 0) StartClimbWall(); break;
             case PetState.ClimbWall: StepClimbWall(world); break;
+            case PetState.PullUp: if (--_stateTicks <= 0) OntoWindow(world); break;
             case PetState.GrabCeiling: if (!Stay && --_stateTicks <= 0) StartClimbCeiling(); break;
             case PetState.ClimbCeiling: StepClimbCeiling(world); break;
         }
@@ -500,6 +507,8 @@ public sealed class PetBrain
         X = x; Y = floor.At;
         Attach(floor, world);
         Vx = Vy = 0;
+        // Flat on its face: always when dizzy, now and then after a hard landing.
+        if ((_dizzy || hard) && Extra("flop") is not null && (_dizzy || _rng.Next(4) == 0)) { _dizzy = false; PlayExtra("flop"); return; }
         if (_dizzy && _profile.Caps.Sleep) { _dizzy = false; Enter(PetState.Lie, 75 + _rng.Next(75)); return; }
         // A Petdex pet without a lying-down row (no "failed" row, so no Sleep ability) plays its struggling animation while standing, then carries on. It stays an ordinary ground
         // state (not Land) so a window shaken again right away still throws it off, like a Shimeji pet lying down.
@@ -599,6 +608,63 @@ public sealed class PetBrain
         return usable.Count == 0 ? null : usable[_rng.Next(usable.Count)];
     }
 
+    // ---- extras ----------------------------------------------------------------------------------
+
+    /// <summary>The extras played on a floor. The wall ones are chosen where they fit: <see cref="GrabWall"/>, <see cref="StartClimbWall"/>, <see cref="StepClimbWall"/>.</summary>
+    private static readonly string[] FloorExtras =
+        ["wave", "fidget1", "fidget2", "fidget3", "fidget4", "fidget5", "sitIdle1", "sitIdle2", "creep", "carry", "dash", "flop"];
+
+    /// <summary>An extra animation, when the pack has it and all its frames; else null and the pet behaves as if it didn't exist. Petdex pets and bundles have their own rules (a wave on a click, fidgets in <see cref="Enter"/>).</summary>
+    private Pose[]? Extra(string name) => !_profile.Petdex && _a.Extra(name) is { } poses && Present(poses) ? poses : null;
+
+    /// <summary>
+    /// Whether a wall extra plays this time: every other chance it gets, starting at random. Climbs are too rare, above all
+    /// for a calm pet, to leave it to luck.
+    /// </summary>
+    private bool Turn(string name) => _turns[name] = !(_turns.TryGetValue(name, out var last) ? last : _rng.Next(2) == 0);
+
+    private static bool Moves(Pose[] poses) => poses.Any(p => p.Vx != 0);
+
+    /// <summary>
+    /// With the given chance, the floor extra to play next. They are drawn from a shuffled bag that is refilled once it is
+    /// empty, so every one the pack has gets its turn before any comes round again.
+    /// </summary>
+    private string? NextExtra(double chance)
+    {
+        if (_extraBag.Count == 0)
+        {
+            _extraBag.AddRange(FloorExtras.Where(n => Extra(n) is not null && (_profile.Caps.Sit || !n.StartsWith("sitIdle", StringComparison.Ordinal))));
+            if (_extraBag.Count == 0) return null;
+            for (var i = _extraBag.Count - 1; i > 0; i--) { var j = _rng.Next(i + 1); (_extraBag[i], _extraBag[j]) = (_extraBag[j], _extraBag[i]); }
+        }
+        if (_rng.NextDouble() >= chance) return null;
+        var at = Stay ? _extraBag.FindIndex(n => !Moves(Extra(n)!)) : 0;   // "Stay here" leaves the walking ones for later
+        if (at < 0) return null;
+        var name = _extraBag[at];
+        _extraBag.RemoveAt(at);
+        return name;
+    }
+
+    /// <summary>Plays a floor extra as the ordinary state closest to it (so clicks, windows and companions treat it the same), in whole rounds of its animation.</summary>
+    private void PlayExtra(string name)
+    {
+        var poses = Extra(name)!;
+        var moves = Moves(poses);
+        State = name switch
+        {
+            "carry" or "creep" => PetState.Walk,
+            "dash" => PetState.Run,
+            "flop" => PetState.Lie,
+            "wave" or "sitIdle1" or "sitIdle2" when _profile.Caps.Sit => PetState.Sit,
+            _ => PetState.Stand,
+        };
+        var round = poses.Sum(p => p.Ticks);
+        _stateTicks = round * (int)Math.Ceiling((moves ? 100.0 : 50.0) / round) - 1;   // the animation already advances this tick: one more would flash its first frame again
+        if (moves) Facing = _rng.Next(2) == 0 ? -1 : 1;
+        Vx = Vy = 0;
+        SetAnim(poses);
+    }
+
     private void ChooseNext(World world)
     {
         // "Follow me": keep to the cursor's X along this floor, standing still once next to it.
@@ -611,6 +677,7 @@ public sealed class PetBrain
 
         var calm = _profile.Activity == "calm";
         var lively = _profile.Activity == "lively";
+        if (NextExtra(calm ? 0.2 : lively ? 0.45 : 0.35) is { } extra) { PlayExtra(extra); return; }
         // Sleep only after a long untouched stretch.
         var sleepAfter = ShimejiFrames.TickRate * (calm ? 45 : lively ? 600 : 150);
         var options = new List<(PetState state, double weight, int ticks)>
@@ -859,6 +926,12 @@ public sealed class PetBrain
         _climbDir = _rng.NextDouble() < 0.7 ? -1 : +1;
         _climbTicks = 150 + _rng.Next(400);
         SetAnim(_a.GrabWall);
+        // Hanging on for a while, it looks around (not in the short grip after a jump).
+        if ((hold < 0 || hold >= 75) && Extra("wallLook") is { } look && Turn("wallLook"))
+        {
+            _stateTicks = Math.Max(_stateTicks, look.Sum(p => p.Ticks));
+            SetAnim(look);
+        }
     }
 
     /// <summary>Holds on to a wall where the pet was put or thrown: Y is moved into the wall's span.</summary>
@@ -911,6 +984,8 @@ public sealed class PetBrain
         _climbTicks = _climbAll || _rng.NextDouble() < 0.6 ? (int)(distance / (0.5 * _ps)) + 200 : 150 + _rng.Next(400);
         _climbAll = false;
         SetAnim(_climbDir < 0 ? _a.ClimbWallUp : _a.ClimbWallDown);
+        if (_climbDir > 0 && Extra("wallSlide") is { } slide && Turn("wallSlide")) SetAnim(slide);
+        _pullUp = _climbDir < 0 && wall.Owner != 0 && Extra("pullUp") is not null && Turn("pullUp");
     }
 
     private void StepClimbWall(World world)
@@ -918,23 +993,34 @@ public sealed class PetBrain
         if (_on is not { Kind: SurfaceKind.Wall } wall) { StartFall(PetState.Fall, 0, 0); return; }
         if (--_climbTicks <= 0)
         {
-            StartFall(PetState.Fall, wall.Side * 3 * _ps, 0);    // let go
+            // Lets go, or pushes itself off.
+            if (Extra("wallLeap") is { } leap && Turn("wallLeap")) { StartFall(PetState.Fall, wall.Side * 12 * _ps, -10 * _ps); SetAnim(leap); }
+            else StartFall(PetState.Fall, wall.Side * 3 * _ps, 0);
             return;
         }
+        var before = Y;
         Y += Pose.Vy * _ps;
+
+        // Its hands reach the top of the window while its feet are still below: it hangs there and pulls itself up.
+        if (_pullUp && _climbDir < 0 && Extra("pullUp") is { } pull)
+        {
+            var hands = wall.From + (Pose.AnchorY - pull[0].AnchorY) * _profile.AnchorScale * _ps;
+            if (before > hands && Y <= hands)
+            {
+                Y = wall.From;
+                State = PetState.PullUp;
+                _stateTicks = pull.Sum(p => p.Ticks) - 1;   // as in PlayExtra
+                SetAnim(pull);
+                return;
+            }
+        }
 
         if (_climbDir < 0 && Y <= wall.From)
         {
             Y = wall.From;
             if (wall.Owner != 0)
             {
-                // Over the top of a window side: onto its top edge.
-                var floor = world.Find(SurfaceKind.Floor, wall.Owner, X, Y, 6 * _ps + 3);
-                if (floor is null) { StartFall(PetState.Fall, 0, 0); return; }
-                Attach(floor, world);
-                Y = floor.At;
-                Facing = -wall.Side;                  // walk away from the edge, onto the window
-                Enter(PetState.Stand, 25 + _rng.Next(50));
+                OntoWindow(world);
                 return;
             }
             var ceiling = _profile.Caps.Ceiling ? world.CeilingAt(X, Y, 6 * _ps + 3) : null;
@@ -962,6 +1048,20 @@ public sealed class PetBrain
             }
             else StartFall(PetState.Fall, wall.Side * 2 * _ps, 0);
         }
+    }
+
+    /// <summary>Over the top of a window side: onto its top edge.</summary>
+    private void OntoWindow(World world)
+    {
+        if (_on is not { Kind: SurfaceKind.Wall } wall || world.Find(SurfaceKind.Floor, wall.Owner, X, Y, 6 * _ps + 3) is not { } floor)
+        {
+            StartFall(PetState.Fall, 0, 0);
+            return;
+        }
+        Attach(floor, world);
+        Y = floor.At;
+        Facing = -wall.Side;                  // walk away from the edge, onto the window
+        Enter(PetState.Stand, 25 + _rng.Next(50));
     }
 
     private void StartClimbCeiling()

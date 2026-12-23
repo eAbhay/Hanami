@@ -229,6 +229,8 @@ Pack scale (22 Dec 2026, companion-repo handover): `hanami-pet.json` may declare
 
 Live website (23 Dec 2026): the tab shows the real site instead of Hanami's own page, so `web/shimeji/`, `ServedHost`/`ServeAsync`, the preview fetching and `Launched` from H1.2–H1.3 are gone; the site's Download links run the verified get (`BrowseSource.ItemFromLink`). Each get takes the pack's latest GitHub release (proper one first, else the newest beta), not the version `catalog.json` names: `HanamiShimejiSource.WithLatestReleases`, rules in CONTRACTS.
 
+Extras (23 Dec 2026, user's request): all 46 frames of a Hanami Shimeji pack now play (19 never did). Rules in CONTRACTS "Extras"; code in `HanamiFrames.cs` and `PetBrain` (`NextExtra`, `PlayExtra`, `Turn`), tests in `PetExtrasTests`. Traps: Shimeji-ee gives 15–17, 27–29 and 34–46 other meanings, so the layout applies only to packs whose map matches `HanamiFrames.Matches`; an extra's state must end one tick before its animation wraps. Frame 17 (`wallLeap`) faces away from the wall in most packs but towards it in some (Omen, Omen Cat, Yoru), which then leap backwards; such a pack can map its own `wallLeap` with `mirror`.
+
 ## Round 10 — settings tabs reorganised
 
 Settings UI only: no setting, message or host change, so `docs/CONTRACTS.md` should not need edits (search it to confirm).
