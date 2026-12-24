@@ -156,7 +156,7 @@ function initialState() {
       startWithWindows: true,
       paused: false,
       tips: { pinTrayDismissed: false },
-      updates: { autoCheck: true, channel: "stable", skippedVersion: null, lastCheckUtc: null },
+      updates: { autoCheck: true, channel: "stable", skippedVersion: null, lastCheckUtc: null, petPacks: true },
     },
     monitors: [
       { key: MON1, name: "Built-in display", isPrimary: true,  width: 2560, height: 1600, scale: 1.5 },

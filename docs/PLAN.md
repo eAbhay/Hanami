@@ -231,6 +231,8 @@ Live website (23 Dec 2026): the tab shows the real site instead of Hanami's own 
 
 Extras (23 Dec 2026, user's request): all 46 frames of a Hanami Shimeji pack now play (19 never did). Rules in CONTRACTS "Extras"; code in `HanamiFrames.cs` and `PetBrain` (`NextExtra`, `PlayExtra`, `Turn`), tests in `PetExtrasTests`. Traps: Shimeji-ee gives 15–17, 27–29 and 34–46 other meanings, so the layout applies only to packs whose map matches `HanamiFrames.Matches`; an extra's state must end one tick before its animation wraps. Frame 17 (`wallLeap`) faces away from the wall in most packs but towards it in some (Omen, Omen Cat, Yoru), which then leap backwards; such a pack can map its own `wallLeap` with `mirror`.
 
+Pack updates (24 Dec 2026, user's request): packs from Hanami Shimeji follow the website's version by themselves, which settles the follow-up above. Rules in CONTRACTS "Keeping packs up to date"; code in `App/PetPackUpdater.cs` (timer) and `Core/Pets/PetPackUpdate.cs`, tests in `PetPackUpdateTests`. `PetSource.Version` is new. Fixed on the way: `SettingsStore.RepointPets` changes items in place, so `PetManager.Sync` never saw a replaced pack and kept the old art until a restart; it now compares with the pack the pet was built from.
+
 ## Round 10 — settings tabs reorganised
 
 Settings UI only: no setting, message or host change, so `docs/CONTRACTS.md` should not need edits (search it to confirm).

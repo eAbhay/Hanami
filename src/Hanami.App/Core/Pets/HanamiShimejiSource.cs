@@ -9,7 +9,7 @@ namespace Hanami.Core.Pets;
 /// <summary>What getting a pack needs from its catalogue entry, as checked by <see cref="HanamiShimejiSource.ParseCatalog"/> (the website shows the rest).</summary>
 public sealed record ShimejiCatalogPack(string Slug, string Name, string Version, string AuthorName, Uri DownloadUrl, string Sha256, long SizeBytes)
 {
-    public PetSource ToSource() => new() { Site = HanamiShimejiSource.Site, Slug = Slug, SubmittedBy = AuthorName };
+    public PetSource ToSource() => new() { Site = HanamiShimejiSource.Site, Slug = Slug, SubmittedBy = AuthorName, Version = Version };
 }
 
 /// <summary>

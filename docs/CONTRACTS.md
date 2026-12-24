@@ -198,7 +198,7 @@ type PetPackInfo = {
   sizeBytes: number; frameWidth: number; frameHeight: number;
   capabilities: { climb: boolean; ceiling: boolean; sit: boolean; sleep: boolean };   // from which frames exist (Shimeji); a Petdex pack states them (`abilities`)
   kind: "shimeji" | "petdex" | "bundle";
-  credit: string | null;        // "by <submittedBy> · Petdex" / "· shimeji.org" / "· Hanami Shimeji" for a downloaded pack, "Shimeji bundle" for a bundle, else null
+  credit: string | null;        // "by <submittedBy> · Petdex" / "· shimeji.org" / "· Hanami Shimeji <version>" (no version when unknown) for a downloaded pack, "Shimeji bundle" for a bundle, else null
 };
 // Shimeji image sets: import accepts only shime<N>.png (N 1–46) found in the chosen folder, its img/, one level deeper or img/<Name>
 // (a zip may hold several characters: each becomes its own pack, named after its folder). Required: shime1–10
@@ -366,6 +366,7 @@ type Settings = {
     lastCheckUtc: string | null;     // ISO time of the last successful check
     notifiedVersion: string | null;  // the version the tray last announced
     remindAtUtc: string | null;      // ISO time that version's one reminder is due; null once shown
+    petPacks: boolean;          // default true; packs from Hanami Shimeji update themselves ("Keeping packs up to date")
   };
 };
 
@@ -644,7 +645,8 @@ buttons, one on every card and one in a pack's details, are plain links to
 followed: `BrowseSource.ItemFromLink` (`HanamiShimejiSource.ItemFromDownloadUrl`) reads the slug from it and runs the same get
 as the toolbar's button (a download that starts without a navigation is cancelled and does the same, `ItemFromDownload`).
 A pack's details are `#pack=<slug>`; there "Get pet" is enabled, and says "Added" once a pack's `source.slug` matches. The
-site isn't told which packs are in the library, so its cards never say "Added"; downloading one again says it is already there.
+site isn't told which packs are in the library, so its cards never say "Added"; downloading one again says it is already there,
+or updates it when the library's version is older.
 
 **The catalogue** is `data/catalog.json` of that repo (`schemaVersion` 1, `{generatedAt, packs: Pack[]}` per its
 `schemas/catalog.schema.json`), the file the website shows, fetched from `HanamiShimejiSource.CatalogUrl`
@@ -676,8 +678,19 @@ pack's `sizeBytes` (header and stream; more is "larger than the catalogue says" 
 the pack's (both from the catalogue or the latest release, above; else nothing is written); only then it goes to a temp file and through `PetPackReader.ImportZip`
 (Shimeji-ee `img/<Name>/shime<N>.png` plus `hanami-pet.json`; entry paths never used to write files). It must yield
 exactly one pack with nothing rejected, else whatever was added is deleted again (no partial imports). The pack is named
-after the catalogue's `name`, gets `source: {site: "hanami-shimeji", slug, submittedBy: <author.name>}` and shows "by
-<author> · Hanami Shimeji" on the Pets tab; the temp file is deleted.
+after the catalogue's `name`, gets `source: {site: "hanami-shimeji", slug, submittedBy: <author.name>, version}` and shows "by
+<author> · Hanami Shimeji <version>" on the Pets tab; the temp file is deleted (`HanamiShimejiClient.AddPackAsync`).
+
+**Keeping packs up to date** (`App/PetPackUpdater`, rules in `Core/Pets/PetPackUpdate`; setting `updates.petPacks`). About 30 s
+after start, then every 6 hours (an hour after a failed check), and with **Check now**, Hanami reads the catalogue and releases as above and replaces each
+pack whose `source.site` is `hanami-shimeji` and whose `source.version` is lower (semver) than the latest. A pack without a
+version (added before versions were recorded) counts as lower, so it is fetched once. Nothing is asked of the network while no pack
+has that source or the setting is off; it also runs in `--dev`. Packs without a source (hand imports) are never replaced, not
+even when one has a catalogue pack's name; a hand import that replaced a downloaded pack took over its source, version included, so it is.
+A pack is never moved to a lower version, and one that left the catalogue stays as it is.
+The new version is got and checked like any other, then takes the old one's place: new id, but the old name and position in the
+list, and its pets keep their options (one on screen drops in again with the new art). The old folder is moved aside before it is
+deleted (`<id>.replaced`, never listed); any failure before that leaves the old pack and its pets as they were. No notification; the log says what changed.
 
 **Testing.** `HANAMI_SHIMEJI_CATALOG` overrides the catalogue: an https address (still allowlisted) or a local `catalog.json`
 path. With a local file the releases aren't asked, and every download address is read from the file of the same name (its last

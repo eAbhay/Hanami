@@ -101,6 +101,8 @@ public sealed class PetManager : IDisposable
     private sealed class Pet
     {
         public required PetItem Item { get; init; }
+        /// <summary>The pack <see cref="Frames"/> came from: the item itself is changed in place when its pack is replaced.</summary>
+        public required string PackId { get; init; }
         public required PetFrames Frames { get; init; }
         public required PetWindow Window { get; init; }
         public PetBrain Brain { get; set; } = null!;
@@ -169,7 +171,7 @@ public sealed class PetManager : IDisposable
         {
             if (_pets.TryGetValue(item.Id, out var existing))
             {
-                if (existing.Item.PackId != item.PackId) { Remove(item.Id); Add(item); }
+                if (existing.PackId != item.PackId) { Remove(item.Id); Add(item); }
                 continue;
             }
             Add(item);
@@ -193,7 +195,7 @@ public sealed class PetManager : IDisposable
         if (!_frames.TryGetValue(item.PackId, out var frames)) _frames[item.PackId] = frames = PetFrames.Load(_library, item.PackId);
         if (frames is null) { Log.Warn($"Pet pack {item.PackId} could not be loaded"); return; }
 
-        var pet = new Pet { Item = item, Frames = frames, Window = new PetWindow() };
+        var pet = new Pet { Item = item, PackId = item.PackId, Frames = frames, Window = new PetWindow() };
         pet.Window.Pressed += p => OnPressed(pet, p);
         pet.Window.Moved += p => OnMoved(pet, p);
         pet.Window.Released += p => OnReleased(pet, p);

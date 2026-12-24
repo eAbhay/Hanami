@@ -51,6 +51,8 @@ public sealed class PetSource
     public string Site { get; set; } = "";
     public string Slug { get; set; } = "";
     public string? SubmittedBy { get; set; }
+    /// <summary>The downloaded version (Hanami Shimeji only); null when unknown, as in packs added before it was recorded.</summary>
+    public string? Version { get; set; }
 }
 
 public sealed record PetCapabilities(bool Climb, bool Ceiling, bool Sit, bool Sleep)
@@ -378,11 +380,14 @@ public sealed class PetLibrary
             CreditFor(m));
     }
 
-    /// <summary>"by &lt;name&gt; · Petdex", "· shimeji.org" or "· Hanami Shimeji" for a pack downloaded from one of them, "Shimeji bundle" for a bundle, else null.</summary>
+    /// <summary>"by &lt;name&gt; · Petdex", "· shimeji.org" or "· Hanami Shimeji 1.0.4" for a pack downloaded from one of them, "Shimeji bundle" for a bundle, else null.</summary>
     private static string? CreditFor(PetPackManifest m)
     {
         if (m.Source is { } src && SiteLabels.TryGetValue(src.Site, out var label))
+        {
+            if (!string.IsNullOrWhiteSpace(src.Version)) label += $" {src.Version}";
             return string.IsNullOrWhiteSpace(src.SubmittedBy) ? label : $"by {src.SubmittedBy} · {label}";
+        }
         return m.Kind == PetPackManifest.KindBundle ? "Shimeji bundle" : null;
     }
 
@@ -454,16 +459,40 @@ public sealed class PetLibrary
     /// Makes <paramref name="added"/> take the place of <paramref name="replaced"/>: it gets their spot in the list (the oldest
     /// date) and, when it came without one, their credit; then they are deleted. The caller moves their pets over first.
     /// The new pack keeps its own id, so nothing that cached the old frames (pets, the settings page) shows stale art.
+    /// The old folders are moved aside before anything is deleted: when one is in use this throws with every old pack still whole.
     /// </summary>
     public PetPackManifest TakeOver(PetPackManifest added, IReadOnlyList<PetPackManifest> replaced)
     {
         if (replaced.Count == 0) return added;
-        added.CreatedAt = replaced.Min(m => m.CreatedAt);
-        added.Source ??= replaced.Select(m => m.Source).FirstOrDefault(s => s is not null);
-        File.WriteAllText(Path.Combine(DirOf(added.Id), "manifest.json"), JsonSerializer.Serialize(added, Json.FileOptions));
-        foreach (var m in replaced)
-            if (Exists(m.Id)) Directory.Delete(DirOf(m.Id), recursive: true);
+        foreach (var stale in Directory.EnumerateDirectories(Dir, IdPrefix + "*" + ReplacedSuffix).ToList()) DeleteReplaced(stale);   // left by an earlier try
+        var aside = new List<string>();
+        try
+        {
+            foreach (var m in replaced.Where(m => Exists(m.Id)))
+            {
+                Directory.Move(DirOf(m.Id), DirOf(m.Id) + ReplacedSuffix);
+                aside.Add(DirOf(m.Id));
+            }
+            added.CreatedAt = replaced.Min(m => m.CreatedAt);
+            added.Source ??= replaced.Select(m => m.Source).FirstOrDefault(s => s is not null);
+            File.WriteAllText(Path.Combine(DirOf(added.Id), "manifest.json"), JsonSerializer.Serialize(added, Json.FileOptions));
+        }
+        catch
+        {
+            foreach (var dir in aside) Directory.Move(dir + ReplacedSuffix, dir);
+            throw;
+        }
+        foreach (var dir in aside) DeleteReplaced(dir + ReplacedSuffix);
         return added;
+    }
+
+    /// <summary>A replaced pack's folder on its way out; the dot makes it an invalid id, so it is never listed.</summary>
+    private const string ReplacedSuffix = ".replaced";
+
+    private static void DeleteReplaced(string dir)
+    {
+        try { Directory.Delete(dir, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // the next TakeOver tries again
     }
 
     public void Rename(string id, string name)

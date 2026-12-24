@@ -98,6 +98,35 @@ public sealed class HanamiShimejiClient
         await File.WriteAllBytesAsync(destination, bytes, ct);
     }
 
+    /// <summary>
+    /// Downloads a pack (checked as above) and adds it to the library, credited, named and versioned as the catalogue has it. Kept only
+    /// when the ZIP is exactly one pack with nothing rejected; else nothing is added and a readable exception says why.
+    /// </summary>
+    public async Task<PetPackManifest> AddPackAsync(PetLibrary library, ShimejiCatalogPack pack, IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        var temp = Path.Combine(Path.GetTempPath(), $"hanami-shimeji-{Guid.NewGuid():N}.zip");
+        try
+        {
+            await DownloadPackAsync(pack, temp, progress, ct);
+            var result = await Task.Run(() => PetPackReader.ImportZip(library, temp), CancellationToken.None);
+            foreach (var reason in result.Rejected) Log.Warn($"Hanami Shimeji {pack.Slug}: {reason}");
+            if (result.Imported.Count != 1 || result.Rejected.Count > 0)
+            {
+                foreach (var m in result.Imported) { try { library.Delete(m.Id); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { } }
+                throw new ShimejiCatalogException(result.Rejected.FirstOrDefault() is { } why
+                    ? $"{pack.Name} couldn't be added: {why}"
+                    : $"{pack.Name}'s download isn't a single pet pack, so it was not added.");
+            }
+            var added = result.Imported[0];
+            library.Rename(added.Id, pack.Name);
+            return library.SetSource(library.Read(added.Id) ?? added, pack.ToSource());
+        }
+        finally
+        {
+            try { File.Delete(temp); } catch { }
+        }
+    }
+
     // ---- reading ---------------------------------------------------------------------------------
 
     private async Task<byte[]> ReadAsync(Uri address, long cap, IProgress<double>? progress, CancellationToken ct, string what = "The file")

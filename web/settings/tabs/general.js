@@ -6,6 +6,7 @@ import { pageHeader, card, row } from "../components/index.js";
 export function createGeneralTab(ctx) {
   const startup = toggle(true, (v) => ctx.mutate("updateSettings", { startWithWindows: v }).catch(() => startup.set(!v)), "Start with Windows");
   const autoCheck = toggle(true, (v) => ctx.mutate("updateSettings", { updates: { autoCheck: v } }).catch(() => autoCheck.set(!v)), "Tell me when updates are available");
+  const petPacks = toggle(true, (v) => ctx.mutate("updateSettings", { updates: { petPacks: v } }).catch(() => petPacks.set(!v)), "Update Hanami Shimeji pets automatically");
   const channel = segmented([{ value: "stable", label: "Stable" }, { value: "beta", label: "Beta" }],
     "stable", (v) => ctx.mutate("updateSettings", { updates: { channel: v } }).catch(() => {}), { ariaLabel: "Update channel" });
   const checkBtn = h("button.btn", { type: "button", onclick: async () => {
@@ -89,6 +90,7 @@ export function createGeneralTab(ctx) {
     card("Updates", null, h("div.rules",
       row("download", "Tell me when updates are available", "Hanami asks GitHub for new releases about once a day. It sends nothing about you.", autoCheck, { rule: true }),
       row("sparkles", "Channel", "Stable is for normal releases. Beta also includes early releases that may be rougher.", channel, { rule: true }),
+      row("transfer", "Update Hanami Shimeji pets automatically", "Pets you got from the Hanami Shimeji website switch to its newer version by themselves. Pets you imported yourself are left alone.", petPacks, { rule: true }),
       checkRow)),
     card("Storage", null,
       pathRow("box", "Install folder", installPath),
@@ -104,6 +106,7 @@ export function createGeneralTab(ctx) {
   function updateUi(s) {
     const u = s.update ?? {}, cfg = s.settings.updates ?? {};
     autoCheck.set(cfg.autoCheck !== false);
+    petPacks.set(cfg.petPacks !== false);
     channel.set(cfg.channel === "beta" ? "beta" : "stable");
     checkBtn.disabled = u.status === "checking" || u.status === "downloading";
     const when = u.lastCheck ? `Last checked ${new Date(u.lastCheck).toLocaleString()}.` : "Not checked yet.";

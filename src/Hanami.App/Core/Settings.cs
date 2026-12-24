@@ -232,6 +232,9 @@ public sealed class UpdateSettings
     public string? NotifiedVersion { get; set; }
     /// <summary>When the notified version's one reminder is due; null once it was shown (or for a version announced before reminders existed).</summary>
     public DateTime? RemindAtUtc { get; set; }
+
+    /// <summary>Replace pets downloaded from Hanami Shimeji with the website's newer version by itself (<c>App/PetPackUpdater</c>).</summary>
+    public bool PetPacks { get; set; } = true;
 }
 
 public sealed class PerformanceSettings

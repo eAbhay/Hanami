@@ -16,8 +16,9 @@ install, copies itself there and lives in the tray. See [Install](#install) for 
   If anything fails, Hanami keeps running and the banner offers **Open download page**. Or download the new `Hanami.exe` yourself and run it:
   it offers to replace the installed copy. What changed is in the [changelog](CHANGELOG.md).
 - **Update checks:** by default Hanami asks GitHub's public releases list for a newer version about once a day and tells you in the tray;
-  it never installs anything without your click. That request is all it sends: nothing about you or your PC. Turn it off, or
-  switch between **Stable** and **Beta** (which also offers early releases), in Settings → General → Updates.
+  it never installs a new Hanami without your click. That request is all it sends: nothing about you or your PC. Turn it off, or
+  switch between **Stable** and **Beta** (which also offers early releases), in Settings → General → Updates. If you have pets from
+  Hanami Shimeji, it also looks for newer versions of them on that website and GitHub every few hours, with its own switch in the same place.
 - **Windows SmartScreen:** the exe isn't code-signed, so Windows may say "Windows protected your PC" the first time. Choose
   **More info → Run anyway**. To check you have the file the release published, compare the hash: running
   `Get-FileHash .\Hanami.exe -Algorithm SHA256` in PowerShell should print the value in `Hanami.exe.sha256` on the same release page.
@@ -45,7 +46,8 @@ install, copies itself there and lives in the tray. See [Install](#install) for 
 - **Desktop pets.** Little companions that walk along the taskbar and the tops of your windows, up to 8 at a time. On the Pets tab:
   - **Browse pets** opens [Hanami Shimeji](https://eabhay.github.io/Hanami-Shimeji/) (packs made for Hanami), Petdex and shimeji.org inside Hanami, a tab
     each, and **Get pet** on a pet's page adds it to your library, credited to its artist. The sites' own Download buttons, on a pet's page or on a
-    list card, add it too. Hanami Shimeji packs come from their latest release and are checked against its checksum first. The shimeji.org tab hides
+    list card, add it too. Hanami Shimeji packs come from their latest release and are checked against its checksum first, and
+    when the website gets a newer version, Hanami switches your copy to it by itself (Settings → General → Updates turns that off). The shimeji.org tab hides
     the sets made for phones.
   - **Import** takes a `.zip` or a folder, and you can also **drop** photos, videos, pet zips and folders anywhere on the settings window: Hanami sorts them itself.
     Importing a pet with the same name as one you already have asks whether to replace it (its pets switch to the new one) or keep both.

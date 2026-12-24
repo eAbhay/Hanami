@@ -27,6 +27,7 @@ public sealed class HanamiHost
     private LockScreenSync _lockSync = null!;
     private TrayIcon _tray = null!;
     private UpdateService _updates = null!;
+    private PetPackUpdater _petUpdates = null!;
     private string _lastUpdateStatus = "idle";
     private ThemeWatch _theme = null!;
     private PetManager _pets = null!;
@@ -88,6 +89,8 @@ public sealed class HanamiHost
         _updates.Changed += OnUpdateChanged;
         _updates.Announce += offer => _tray.NotifyUpdate(offer.Version);
         _updates.Start();
+        _petUpdates = new PetPackUpdater(_petLibrary, _store, () => new HanamiShimejiClient(ShimejiCatalogOverride), () => _pets.Sync(), BroadcastState);
+        _petUpdates.Start();
         OnStatusChanged();
 
         SystemEvents.DisplaySettingsChanged += (_, _) => _ui.BeginInvoke(ScheduleRebuild);
@@ -153,6 +156,7 @@ public sealed class HanamiHost
         _settingsWindow?.Close();
         _browseWindow?.Close();
         if (_lockSync is not null) await _lockSync.RevertOnExitAsync();   // the lock screen gets its previous picture back
+        _petUpdates?.Dispose();   // before the pets: a finished download must not bring them back
         _pets?.Dispose();
         _theme?.Dispose();
         _updates?.Dispose();
@@ -460,6 +464,7 @@ public sealed class HanamiHost
                 return new JsonObject { ["started"] = true };
 
             case "checkForUpdates":
+                _ = _petUpdates.CheckAsync();   // on its own: it reports through the pet list
                 await _updates.CheckAsync(manual: true);
                 return BuildState();
 
@@ -615,7 +620,7 @@ public sealed class HanamiHost
 
     /// <summary>
     /// Gets a Hanami Shimeji pack: still in the catalogue, downloaded with the catalogue's size as the cap, SHA-256 checked before
-    /// anything is written, imported as a Shimeji-ee ZIP, and kept only when it is exactly one pack with nothing rejected.
+    /// anything is written, and added (<see cref="HanamiShimejiClient.AddPackAsync"/>). One already in the library is updated when it is older.
     /// </summary>
     private async Task<string> GetHanamiShimejiPackAsync(HanamiShimejiClient client, string slug, IProgress<string> progress)
     {
@@ -623,32 +628,17 @@ public sealed class HanamiHost
         var catalog = await client.CatalogAsync(refresh: true);   // a pack removed since the page loaded is caught here
         if (catalog.Find(slug) is not { } pack)
             throw new ShimejiCatalogException("This pack is no longer in the Hanami Shimeji catalogue, so it can't be added.");
-        if (HanamiShimejiSource.IsAdded(_petLibrary.Manifests(), slug)) return $"{pack.Name} is already in your library.";
-
-        var temp = Path.Combine(Path.GetTempPath(), $"hanami-shimeji-{Guid.NewGuid():N}.zip");
-        try
+        var download = new Progress<double>(f => progress.Report($"Downloading {pack.Name}… {(int)(f * 100)}%"));
+        if (HanamiShimejiSource.IsAdded(_petLibrary.Manifests(), slug))
         {
-            await client.DownloadPackAsync(pack, temp, new Progress<double>(f => progress.Report($"Downloading {pack.Name}… {(int)(f * 100)}%")));
-            progress.Report($"Checksum OK. Adding {pack.Name}…");
-            var result = await Task.Run(() => PetPackReader.ImportZip(_petLibrary, temp));
-            foreach (var reason in result.Rejected) Log.Warn($"Hanami Shimeji {slug}: {reason}");
-            if (result.Imported.Count != 1 || result.Rejected.Count > 0)
-            {
-                foreach (var m in result.Imported) { try { _petLibrary.Delete(m.Id); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { } }
-                throw new ShimejiCatalogException(result.Rejected.FirstOrDefault() is { } why
-                    ? $"{pack.Name} couldn't be added: {why}"
-                    : $"{pack.Name}'s download isn't a single pet pack, so it was not added.");
-            }
-            var added = result.Imported[0];
-            _petLibrary.Rename(added.Id, pack.Name);
-            _petLibrary.SetSource(_petLibrary.Read(added.Id) ?? added, pack.ToSource());
-            BroadcastState();
-            return $"Added {pack.Name} (checksum verified). Find it on the Pets tab.";
+            var updated = false;
+            foreach (var (installed, latest) in PetPackUpdate.Outdated(_petLibrary.Manifests(), catalog).Where(x => x.Latest.Slug == slug))
+                updated |= await _petUpdates.UpdateAsync(client, installed.Id, latest, download);
+            return updated ? $"Updated {pack.Name} to {pack.Version} (checksum verified)." : $"{pack.Name} is already in your library.";
         }
-        finally
-        {
-            try { File.Delete(temp); } catch { }
-        }
+        await client.AddPackAsync(_petLibrary, pack, download);
+        BroadcastState();
+        return $"Added {pack.Name} (checksum verified). Find it on the Pets tab.";
     }
 
     /// <summary>The browse window's "Get pet": looks the pet up in Petdex's list, downloads its zip (assets host only, 20 MB at most) and adds it with its credit.</summary>
