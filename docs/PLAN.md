@@ -235,7 +235,7 @@ Pack updates (24 Dec 2026, user's request): packs from Hanami Shimeji follow the
 
 Release 0.2.1 (prepared 24 Dec 2026): version and CHANGELOG done; the release build passed the tests and ran as `dist\Hanami.exe --dev <throwaway root>` (no registry writes), where old packs updated themselves. Not tried: a tray update from 0.2.0 to 0.2.1.
 
-- [ ] R13.1 **With the user's yes:** merge `round-13` to `main`, push, tag `v0.2.1`, push the tag, watch the run, check the download.
+- [x] R13.1 **With the user's yes:** merge `round-13` to `main`, push, tag `v0.2.1`, push the tag, watch the run, check the download. Done 24 Dec 2026: tag on d0bd2eb, run 51607284071, checksum and stamped version checked on the download.
 - [ ] R13.2 Update an installed 0.2.0 copy from its tray and confirm settings, library and pets are kept.
 
 ## Round 10 — settings tabs reorganised
