@@ -4,6 +4,23 @@ One section per version, newest first. The section for a version is used as that
 for people using Hanami, not for developers. The heading is just the version number (`## 0.1.0`, `## 0.2.0-beta.1`), and a tag
 without a matching section stops the release. Versions with a `-` (release candidates, betas) are prereleases.
 
+## 0.2.1
+
+**Pets made for Hanami: a website of their own, more to do, and updates that arrive by themselves.**
+
+- **Hanami Shimeji:** Browse pets has a new first tab, [Hanami Shimeji](https://eabhay.github.io/Hanami-Shimeji/), with pets made for Hanami. **Get pet** or the site's own Download buttons add one to your library. Hanami checks each download before adding it.
+- **Pets update themselves:** when a pet you got from Hanami Shimeji has a newer version on the website, Hanami switches to it on its own. It keeps its name and settings. The Pets tab shows which version you have. Pets from other places and ones you imported yourself are left alone. Turn it off in Settings → General → Updates.
+- **More to see:** Hanami Shimeji pets now use every drawing in their pack. Now and then they creep, slide, dash, flop over, leap off a wall, pull themselves up onto a window or wave when you click them.
+- **Carrying a pet** feels better: it hangs from the cursor by the top of its head and trails behind as you move.
+- **Importing a pet you already have** asks whether to replace the old one or keep both. If you replace it, the pets on your desktop switch to the new one.
+- **Packs can set their own size,** so a cat can be smaller than the people around it. The Size slider still scales them all.
+
+**Known gaps:**
+
+- When a pet on your desktop updates, it drops in again from the top of the screen.
+
+**Credits:** Hanami Shimeji packs are unofficial fan art. Each pack's page names its author and who owns the character.
+
 ## 0.2.0
 
 **Pets get a lot bigger: browse and add them from Petdex and shimeji.org without leaving Hanami.**

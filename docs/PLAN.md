@@ -229,9 +229,14 @@ Pack scale (22 Dec 2026, companion-repo handover): `hanami-pet.json` may declare
 
 Live website (23 Dec 2026): the tab shows the real site instead of Hanami's own page, so `web/shimeji/`, `ServedHost`/`ServeAsync`, the preview fetching and `Launched` from H1.2–H1.3 are gone; the site's Download links run the verified get (`BrowseSource.ItemFromLink`). Each get takes the pack's latest GitHub release (proper one first, else the newest beta), not the version `catalog.json` names: `HanamiShimejiSource.WithLatestReleases`, rules in CONTRACTS.
 
-Extras (23 Dec 2026, user's request): all 46 frames of a Hanami Shimeji pack now play (19 never did). Rules in CONTRACTS "Extras"; code in `HanamiFrames.cs` and `PetBrain` (`NextExtra`, `PlayExtra`, `Turn`), tests in `PetExtrasTests`. Traps: Shimeji-ee gives 15–17, 27–29 and 34–46 other meanings, so the layout applies only to packs whose map matches `HanamiFrames.Matches`; an extra's state must end one tick before its animation wraps. Frame 17 (`wallLeap`) faces away from the wall in most packs but towards it in some (Omen, Omen Cat, Yoru), which then leap backwards; such a pack can map its own `wallLeap` with `mirror`.
+Extras (23 Dec 2026, user's request): all 46 frames of a Hanami Shimeji pack now play (19 never did). Rules in CONTRACTS "Extras"; code in `HanamiFrames.cs` and `PetBrain` (`NextExtra`, `PlayExtra`, `Turn`), tests in `PetExtrasTests`. Traps: Shimeji-ee gives 15–17, 27–29 and 34–46 other meanings, so the layout applies only to packs whose map matches `HanamiFrames.Matches`; an extra's state must end one tick before its animation wraps. Frame 17 (`wallLeap`) must face away from the wall (every published pack does since 24 Dec 2026); a pack drawn the other way leaps backwards unless it maps its own `wallLeap` with `mirror`.
 
 Pack updates (24 Dec 2026, user's request): packs from Hanami Shimeji follow the website's version by themselves, which settles the follow-up above. Rules in CONTRACTS "Keeping packs up to date"; code in `App/PetPackUpdater.cs` (timer) and `Core/Pets/PetPackUpdate.cs`, tests in `PetPackUpdateTests`. `PetSource.Version` is new. Fixed on the way: `SettingsStore.RepointPets` changes items in place, so `PetManager.Sync` never saw a replaced pack and kept the old art until a restart; it now compares with the pack the pet was built from.
+
+Release 0.2.1 (prepared 24 Dec 2026): version and CHANGELOG done; the release build passed the tests and ran as `dist\Hanami.exe --dev <throwaway root>` (no registry writes), where old packs updated themselves. Not tried: a tray update from 0.2.0 to 0.2.1.
+
+- [ ] R13.1 **With the user's yes:** merge `round-13` to `main`, push, tag `v0.2.1`, push the tag, watch the run, check the download.
+- [ ] R13.2 Update an installed 0.2.0 copy from its tray and confirm settings, library and pets are kept.
 
 ## Round 10 — settings tabs reorganised
 
