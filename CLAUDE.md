@@ -14,6 +14,8 @@ Windows Insider build). Art direction is anime. Read `README.md` for the feature
 - `web/shared/effects.js` particle engine · `web/wallpaper/` page behind the icons (also the
   screensaver page with `&screensaver=1`, clock in `clock.js`) · `web/settings/` settings UI
   (vanilla ES modules, `mock-bridge.js` lets it run in a plain browser).
+- `site/` — the public website (GitHub Pages). It imports the app's modules from `web/` (`effects.js`, `scenes.js`, `clock.js`,
+  the settings page), so changes there show up on it. Read `docs/SITE-DESIGN.md` first; preview with `node tools/dev/site.mjs`.
 - `docs/CONTRACTS.md` — **source of truth** for host ⇄ page messages, settings/state shapes.
   Change it first, then both sides.
 - `docs/PLAN.md` — the current implementation plan with checkboxes. Work through it in order.

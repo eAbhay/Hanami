@@ -1,5 +1,7 @@
 # Hanami 🌸
 
+**Website:** [eabhay.github.io/Hanami](https://eabhay.github.io/Hanami/)
+
 Live wallpapers for Windows 11 with interactive particle effects. It runs from the
 system tray as a single self-contained `.exe`.
 
@@ -179,6 +181,10 @@ and context menu.
 The web pages also run in a normal browser with mocked host messages:
 `python -m http.server 8765 --directory web`, then open
 `http://localhost:8765/wallpaper/index.html?dev` or `http://localhost:8765/settings/index.html`.
+
+The website is in `site/` and uses the app's own scenes, particles, clock and settings page from `web/`. Run
+`node tools/dev/site.mjs` and open `http://localhost:8770/`. Pushing a change to `main` publishes it (`.github/workflows/pages.yml`);
+its design rules are in [docs/SITE-DESIGN.md](docs/SITE-DESIGN.md).
 
 To script the running app's pages, set `HANAMI_DEBUG_PORT=9333` before starting with `--dev`,
 then e.g. `node tools/cdp.mjs settings "await (await import('/settings/bridge.js')).call('getState')"`.

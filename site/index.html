@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en" data-tone="dawn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hanami, a live wallpaper app for Windows 11</title>
+<meta name="description" content="Moving scenes, petals that react to your cursor, desktop pets and a glass-clock screensaver. Free and open source, for Windows 11.">
+<meta name="theme-color" content="#86aee0">
+<meta property="og:title" content="Hanami, a live wallpaper app for Windows 11">
+<meta property="og:description" content="Moving scenes, petals that react to your cursor, desktop pets and a glass-clock screensaver.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://eabhay.github.io/Hanami/">
+<meta property="og:image" content="https://eabhay.github.io/Hanami/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/hanami.png">
+<link rel="preload" href="fonts/ShipporiMincho-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<a class="skip" href="#download">Skip to download</a>
+
+<nav id="bar" aria-label="Sections">
+  <a class="home" href="#top" aria-label="Hanami, back to top"><img src="img/hanami.png" alt="" width="26" height="26"></a>
+  <div class="apps">
+    <a href="#weather">Effects</a>
+    <a href="#pets">Pets</a>
+    <a href="#power">Power</a>
+    <a href="#clock-scene">Screensaver</a>
+    <a href="#rest">Details</a>
+  </div>
+  <div class="side">
+    <button id="pause">Pause</button>
+    <a class="download" href="https://github.com/eAbhay/Hanami/releases/latest/download/Hanami.exe">Download</a>
+  </div>
+</nav>
+
+<!-- The desktop: Hanami's own scenes and particles, fixed behind everything. -->
+<div id="sky" aria-hidden="true">
+  <canvas data-scene="dawn" class="on"></canvas>
+  <canvas data-scene="twilight"></canvas>
+  <canvas data-scene="night"></canvas>
+  <div class="shade"></div>
+  <canvas id="fx"></canvas>
+</div>
+
+<main>
+  <section id="top" data-sky="dawn" data-fx="sakura">
+    <h1>A wallpaper that moves when you do.</h1>
+    <div class="lede">
+      <p>Hanami puts living scenes behind your Windows 11 icons. This page is running the real thing, so go on, push the petals around.</p>
+      <p class="get">
+        <a class="download" href="https://github.com/eAbhay/Hanami/releases/latest/download/Hanami.exe">Download for Windows</a>
+        <span>Windows 11 only, 64-bit. Free. <span data-release></span></span>
+      </p>
+    </div>
+    <p class="name"><b lang="ja">花見</b> <span><i>Hanami</i>: going out to sit under the cherry trees and look up.</span></p>
+  </section>
+
+  <section id="weather" data-sky="dawn" data-fx="sakura">
+    <h2>Change the weather.</h2>
+    <p class="pick" id="effects" role="group" aria-label="Effect on this page">
+      <button data-effect="sakura" data-on="dawn" aria-pressed="true">Sakura</button>,
+      <button data-effect="snow" data-on="night" aria-pressed="false">snow</button>,
+      <button data-effect="leaves" data-on="twilight" aria-pressed="false">autumn leaves</button>,
+      <button data-effect="fireflies" data-on="night" aria-pressed="false">fireflies</button>,
+      <button data-effect="rain" data-on="night" aria-pressed="false">rain</button>,
+      <button data-effect="sparkles" data-on="night" aria-pressed="false">sparkles</button> or
+      <button data-effect="embers" data-on="twilight" aria-pressed="false">embers</button>.
+    </p>
+    <div class="after">
+      <p class="pick small" id="manners" role="group" aria-label="What particles do near your cursor">
+        Around your cursor they can
+        <button data-manner="repel" aria-pressed="true">scatter</button>,
+        <button data-manner="attract" aria-pressed="false">gather</button> or
+        <button data-manner="wind" aria-pressed="false">catch the wind</button>.
+      </p>
+      <p>Click the open sky for a burst. In the app every effect has its own density, speed, size and wind, and each wallpaper remembers the look you gave it.</p>
+    </div>
+  </section>
+
+  <section id="pets" data-sky="twilight" data-fx="leaves">
+    <div class="say">
+      <h2>Something is walking on your taskbar.</h2>
+      <p>Pets stroll along the taskbar, climb the sides of your windows and nap on top of them. Up to eight at a time. Pick this one up and throw it. It doesn’t mind.</p>
+      <p>Bring more home from <a href="https://eabhay.github.io/Hanami-Shimeji/">Hanami Shimeji</a>, <a href="https://petdex.dev">Petdex</a> or <a href="https://shimeji.org">shimeji.org</a> without leaving the app, or import a pack of your own.</p>
+    </div>
+    <figure>
+      <div class="window" data-ledge>
+        <div class="titlebar"><img src="img/hanami.png" alt="" width="16" height="16">Hanami Settings</div>
+        <div class="screen">
+          <iframe id="settings" title="Hanami's settings window, with sample data" data-src="web/settings/index.html#wallpapers" tabindex="-1" inert></iframe>
+          <button id="try"><span>Use this window</span></button>
+        </div>
+      </div>
+      <figcaption>The app’s real settings window, filled with sample data. Nothing you change here is saved.</figcaption>
+    </figure>
+  </section>
+
+  <section id="power" data-sky="twilight" data-fx="embers">
+    <div class="say">
+      <h2>Pull the plug and it holds its breath.</h2>
+      <p>Moving pictures use power, so when you unplug the laptop Hanami freezes on the frame it was showing. Try it here.</p>
+    </div>
+    <button id="plug" aria-pressed="false" aria-label="Unplug this page">
+      <svg viewBox="0 0 1600 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <g class="socket">
+          <rect x="1010" y="50" width="200" height="200" rx="26" fill="#f6ead9"/>
+          <path d="M1010 200v24a26 26 0 0 0 26 26h148a26 26 0 0 0 26-26v-24a26 26 0 0 1-26 26h-148a26 26 0 0 1-26-26z" fill="#cdb3ad"/>
+          <circle cx="1110" cy="150" r="66" fill="#dcc6bd"/><circle cx="1110" cy="154" r="62" fill="#ead9cc"/>
+          <circle cx="1110" cy="126" r="9" fill="#3a2145"/><circle cx="1110" cy="178" r="9" fill="#3a2145"/>
+        </g>
+        <path class="cable" fill="none" stroke="#1c0f2b" stroke-width="16" stroke-linecap="round"/>
+        <g class="head">
+          <rect x="1052" y="117" width="62" height="18" rx="6" fill="#d9d3e2"/><rect x="1052" y="169" width="62" height="18" rx="6" fill="#a9a0ba"/>
+          <path d="M950 128q0-26 26-30l66-10q22-2 22 20v88q0 22-22 20l-66-10q-26-4-26-30z" fill="#33203f"/>
+          <path d="M976 98l66-10q22-2 22 20v8q-4-14-22-12l-66 10q-24 3-26 22v-8q0-26 26-30z" fill="#6a4a78"/>
+          <rect x="908" y="134" width="50" height="36" rx="10" fill="#1c0f2b"/>
+        </g>
+      </svg>
+      <span class="word" aria-hidden="true">Unplug</span>
+    </button>
+    <p class="note" id="plugnote" aria-live="polite">Plugged in, running in full.</p>
+    <p class="note rules">It also pauses under a maximised window or a fullscreen game, and slows down for Energy Saver. Each of those is yours to change.</p>
+  </section>
+
+  <section id="clock-scene" data-sky="night" data-fx="fireflies" data-alone>
+    <div id="clock-stage" aria-hidden="true"></div>
+    <div class="say">
+      <h2>Two minutes without you, and it’s a clock.</h2>
+      <p>The screensaver keeps the scene moving behind frosted glass, on every monitor, while you’re plugged in. <span class="mouse">Drag the clock wherever you want it.</span> Any key sends it away.</p>
+    </div>
+  </section>
+
+  <section id="rest" data-sky="night" data-fx="snow">
+    <h2>Everything else, briefly.</h2>
+    <dl>
+      <div><dt>Your own videos and pictures</dt><dd>Drop them on the settings window. Hanami keeps its own copy, so clearing out Downloads breaks nothing.</dd></div>
+      <div><dt>A scene for each monitor</dt><dd>Or the same one across all of them.</dd></div>
+      <div><dt>Light and dark</dt><dd>Give a screen two wallpapers and it swaps them when Windows changes theme.</dd></div>
+      <div><dt>A lock screen to match</dt><dd>A still from your wallpaper, updated when you change it. Your old picture comes back if you turn this off.</dd></div>
+      <div><dt>Only the parts you want</dt><dd>Wallpaper, screensaver and pets each have an off switch. Pets on a plain Windows desktop is fine.</dd></div>
+      <div><dt>Moving to another PC</dt><dd>Export your library and settings as one <code>.hanamipack</code> file and import it there.</dd></div>
+      <div><dt>What it sends</dt><dd>About once a day it asks GitHub if there’s a new version. If you have pets from Hanami Shimeji, it checks for newer ones too. Nothing about you or your PC goes with it, and you can turn both off.</dd></div>
+      <div><dt>Updates</dt><dd>A small dot tells you one is waiting. The app never updates itself without your click.</dd></div>
+      <div><dt>Leaving</dt><dd>Uninstall from Windows Settings. It asks whether to keep or delete your wallpapers.</dd></div>
+    </dl>
+  </section>
+
+  <section id="download" data-sky="dawn" data-fx="sakura">
+    <h2>Good morning. Your desktop could look like this.</h2>
+    <div class="final">
+      <a class="download big" data-ledge="bed" href="https://github.com/eAbhay/Hanami/releases/latest/download/Hanami.exe">Download for Windows</a>
+      <p id="other-os" hidden>You don’t seem to be on Windows. Hanami only runs on Windows 11, so send yourself this page for later.</p>
+      <p><strong>Windows 11 only, 64-bit.</strong> One file, nothing else to install. <span data-release></span></p>
+      <p>Hanami isn’t code-signed yet, so Windows may say it “protected your PC” the first time. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. To check the file first, compare it with the SHA-256 on the <a href="https://github.com/eAbhay/Hanami/releases/latest">release page</a>.</p>
+    </div>
+    <footer>
+      <nav aria-label="Project links">
+        <a href="https://github.com/eAbhay/Hanami">Source on GitHub</a>
+        <a href="https://github.com/eAbhay/Hanami/blob/main/CHANGELOG.md">What’s new</a>
+        <a href="https://eabhay.github.io/Hanami-Shimeji/">Hanami Shimeji</a>
+        <a href="https://github.com/eAbhay/Hanami/blob/main/LICENSE">MIT licence</a>
+      </nav>
+      <p>The cat is Omen Cat, unofficial fan art by Abhay Tomar from Hanami Shimeji. It isn’t bundled with the app. Omen and Valorant are trademarks of Riot Games, Inc.; this project isn’t affiliated with or endorsed by Riot Games. Set in <a href="fonts/ShipporiMincho-OFL.txt">Shippori Mincho</a> and <a href="fonts/ZenKakuGothicNew-OFL.txt">Zen Kaku Gothic New</a>, both under the SIL Open Font License.</p>
+    </footer>
+  </section>
+</main>
+
+<button id="cat" aria-label="Omen Cat. Press to make it wave."></button>
+
+</body>
+</html>

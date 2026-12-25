@@ -1,0 +1,196 @@
+/* Hanami website. The rules it follows are in docs/SITE-DESIGN.md. */
+/* Bundled fonts: the Latin part of each, plus the two kanji in the opening. Licences are in fonts/. */
+@font-face { font-family: "Shippori Mincho"; font-weight: 800; font-display: swap; src: url("fonts/ShipporiMincho-800.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Zen Kaku Gothic New"; font-weight: 500; font-display: swap; src: url("fonts/ZenKakuGothicNew-500.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Zen Kaku Gothic New"; font-weight: 700; font-display: swap; src: url("fonts/ZenKakuGothicNew-700.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Shippori Mincho"; font-weight: 600; font-display: swap; src: url("fonts/ShipporiMincho-600-hanami.woff2") format("woff2"); unicode-range: U+82B1, U+898B; }
+@font-face {
+  font-family: "Hanami Clock";   /* the app's own clock face; web/wallpaper/clock.js asks for it by this name */
+  src: url("web/wallpaper/fonts/TiltWarp.ttf") format("truetype");
+  font-display: swap;
+}
+
+:root {
+  --bar: 64px;
+  --gutter: clamp(20px, 5vw, 88px);
+  --blossom: #ffb3cf;
+  --display: "Shippori Mincho", "Yu Mincho", Georgia, serif;
+  --text: "Zen Kaku Gothic New", "Yu Gothic UI", "Segoe UI", sans-serif;
+  --plum: #1c1440;
+  scroll-padding-top: 0;
+}
+/* One text colour per time of day. */
+[data-tone="dawn"]     { --ink: #1c1440; --haze: #a9c4ea; }
+[data-tone="twilight"] { --ink: #fff3e6; --haze: #1d1140; }
+[data-tone="night"]    { --ink: #eef2ff; --haze: #02061a; }
+
+* { box-sizing: border-box; min-width: 0; }
+html { background: #b9bfe4; }
+body {
+  margin: 0;
+  color: var(--ink);
+  font: 500 clamp(17px, 1.25vw, 20px)/1.65 var(--text);
+  overflow-x: clip;
+  transition: color .6s;
+}
+h1, h2, p, dl, dd, figure { margin: 0; }
+h1, h2 { font-family: var(--display); font-weight: 800; letter-spacing: -.02em; text-wrap: balance; }
+h1 { font-size: clamp(50px, 9.4vw, 168px); line-height: .98; }
+h2 { font-size: clamp(36px, 5.2vw, 88px); line-height: 1.05; }
+a { color: inherit; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; border-radius: 4px; }
+code { font-family: Consolas, ui-monospace, monospace; font-size: .92em; }
+[hidden] { display: none !important; }
+.skip { position: fixed; left: 12px; top: -80px; z-index: 9; background: var(--plum); color: #fff; padding: 10px 16px; }
+.skip:focus { top: 12px; }
+
+/* ── the desktop behind the page ── */
+#sky, #sky > * { position: fixed; inset: 0; width: 100%; height: 100%; }
+#sky { z-index: -1; pointer-events: none; background: linear-gradient(#86aee0, #e9bfd9 48%, #ffd9b4 68%, #6b66a0); }
+#sky canvas[data-scene] { opacity: 0; transition: opacity 1.4s; }
+#sky canvas[data-scene].on { opacity: 1; }
+/* Keeps text readable over the brightest band of each sky. */
+.shade { transition: background-color 1.4s; }
+[data-tone="dawn"] .shade { background: #fff4; }
+[data-tone="twilight"] .shade { background: #1b0c337a; }
+[data-tone="night"] .shade { background: #03081a40; }
+[data-at="rest"] .shade { background: #03081aa6; }   /* small text crosses the moon here */
+[data-at="top"] .shade, [data-alone] .shade { background: transparent; }
+
+section { position: relative; padding: clamp(96px, 15vh, 190px) var(--gutter); }
+
+/* ── opening ── */
+#top { min-height: 100svh; padding-top: calc(var(--bar) + clamp(16px, 4vh, 60px)); padding-bottom: 90px; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; column-gap: 5vw; }
+#top h1 { max-width: 8.6em; }
+.lede { max-width: 30em; margin-top: clamp(24px, 4vh, 48px); }
+.get { margin-top: 26px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
+.get > span { font-size: 16px; }
+.name { grid-column: 2; grid-row: 1 / 3; writing-mode: vertical-rl; display: flex; align-items: flex-start; gap: 18px; font-size: 15px; line-height: 1.7; }
+.name b { font: 600 clamp(64px, 8vw, 132px)/1 var(--display); letter-spacing: .06em; }
+.name span { max-height: 17em; padding-top: 6px; }
+.name i { font-style: normal; font-weight: 700; }
+
+.download {
+  display: inline-block; background: var(--plum); color: #fff; text-decoration: none; font-weight: 700;
+  padding: .72em 1.3em; border-radius: 6px; white-space: nowrap; transition: background-color .15s;
+}
+.download:hover { background: #3b2a78; }
+.download:active { transform: translateY(1px); }
+
+/* ── effects: a sentence you can edit ── */
+#weather { min-height: 100vh; padding-top: clamp(72px, 10vh, 130px); }
+#weather h2 { font-size: clamp(24px, 2.4vw, 40px); }
+.pick { font: 800 clamp(42px, min(8vw, 12.4vh), 142px)/1.08 var(--display); letter-spacing: -.02em; margin-top: 22px; }
+.pick button { opacity: .5; transition: opacity .2s; letter-spacing: inherit; line-height: inherit; }
+.pick button:hover { opacity: .8; }
+.pick button[aria-pressed="true"] { opacity: 1; text-decoration: underline; text-decoration-thickness: .05em; text-underline-offset: .12em; }
+.pick.small { font-size: clamp(24px, 2.4vw, 40px); line-height: 1.35; letter-spacing: -.01em; margin: 0; }
+.pick.small button { opacity: .68; }
+.pick.small button[aria-pressed="true"] { opacity: 1; }
+.after { display: grid; grid-template-columns: 1.3fr 1fr; gap: 32px 7vw; align-items: end; margin-top: clamp(40px, 6vh, 80px); }
+
+/* ── pets ── */
+#pets { padding-bottom: 14vh; }
+#pets .say { display: grid; grid-template-columns: 1.5fr 1fr; gap: 24px 6vw; align-items: end; }
+#pets h2 { grid-row: 1 / 3; }
+#pets figure { margin: clamp(170px, 26vh, 260px) calc(var(--gutter) * -1) 0 auto; width: min(1180px, 86vw); }
+.window { background: #1b1621; border-radius: 10px 0 0 10px; overflow: hidden; color: #f4eef8; box-shadow: 0 30px 70px #0a031499; }
+.titlebar { height: 34px; display: flex; align-items: center; gap: 9px; padding: 0 12px; font: 12px "Segoe UI", sans-serif; background: #241c2c; }
+.screen { position: relative; aspect-ratio: 1100 / 640; overflow: hidden; background: #17131d; }
+#settings { position: absolute; left: 0; top: 0; width: 1100px; height: 640px; border: 0; transform-origin: 0 0; }
+#try { position: absolute; inset: 0; width: 100%; height: 100%; display: flex; align-items: flex-end; justify-content: flex-end; padding: 22px; }
+#try span { background: #fff3e6; color: var(--plum); font-weight: 700; padding: 10px 18px; border-radius: 6px; }
+#try:hover span { background: #fff; }
+figcaption { font-size: 15px; margin-top: 14px; }
+
+/* ── power ── */
+#power .say { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px 6vw; align-items: end; }
+#plug { display: block; position: relative; width: calc(100% + var(--gutter) * 2); margin: 9vh calc(var(--gutter) * -1) 30px; }
+#plug svg { display: block; width: 100%; height: clamp(170px, 18.75vw, 330px); }
+.head { transition: transform .35s cubic-bezier(.3, 1.3, .5, 1); }
+[data-unplugged] .head { transform: translate(-190px, 34px) rotate(-5deg); transform-box: fill-box; transform-origin: 0 50%; }
+#plug:focus-visible { outline-offset: -4px; }
+.word { position: absolute; right: var(--gutter); top: 50%; transform: translateY(-50%); font: 800 clamp(24px, 2.6vw, 44px)/1 var(--display); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .2em; }
+.note { max-width: 34em; }
+#plugnote { font-weight: 700; }
+
+/* ── screensaver: almost nothing on screen ── */
+#clock-scene { padding: 100vh 0 0; }   /* the clock gets a whole screen; the text starts below it */
+#clock-stage { position: absolute; inset: 0 0 auto; height: 100vh; transform: translateZ(0); overflow-x: clip; }   /* the clock is position: fixed; this contains it */
+#clock-scene .say { padding: 8vh var(--gutter) 12vh; display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px 6vw; align-items: end; width: 100%; }
+@media (hover: none) { .mouse { display: none; } }
+/* #clock … mirrors web/wallpaper/style.css, which can't be loaded here (it locks page scrolling). */
+#clock { --cs: 1; position: fixed; width: calc(76vw * var(--cs)); display: flex; flex-direction: column; align-items: center; pointer-events: none; opacity: 0; transform: translate(-50%, 1.5vh); transition: opacity 1.2s, transform 1.6s cubic-bezier(.2, .7, .2, 1); }
+#clock.shown { opacity: 1; transform: translate(-50%, 0); }
+#clock .time-wrap { position: relative; width: 100%; height: calc(26vh * var(--cs)); }
+#clock .frost, #clock .glass { position: absolute; inset: 0; }
+#clock .frost { clip-path: url(#clock-clip); -webkit-backdrop-filter: blur(var(--clock-frost, 18px)) saturate(1.5) brightness(1.08); backdrop-filter: blur(var(--clock-frost, 18px)) saturate(1.5) brightness(1.08); }
+#clock .glass { overflow: visible; }
+#clock text.glyphs { font-family: var(--clock-family, "Hanami Clock"), sans-serif; font-size: calc(22vh * var(--cs)); font-weight: 400; letter-spacing: -.02em; text-anchor: middle; dominant-baseline: central; }
+#clock text.face { fill: var(--clock-fill, #fff4fc29); stroke: var(--clock-edge, #ffffff47); stroke-width: calc(1.2px * var(--cs)); paint-order: stroke; pointer-events: all; cursor: grab; }
+#clock text.face:active { cursor: grabbing; }
+#clock .date { margin-top: .4vh; font-size: max(15px, calc(2.6vh * var(--cs))); letter-spacing: .04em; white-space: nowrap; }
+
+/* ── details: the dense page ── */
+#rest h2 { margin-bottom: 1em; }
+#rest dl { columns: 3 300px; column-gap: 5vw; }
+#rest dl div { break-inside: avoid; padding-bottom: 34px; }
+#rest dt { font: 800 23px/1.3 var(--display); margin-bottom: 6px; }
+#rest dd { font-size: 17px; line-height: 1.6; }
+
+/* ── download ── */
+#download { padding-bottom: 40px; padding-top: 22vh; }
+#download h2 { font-size: clamp(42px, 7.4vw, 128px); line-height: 1; max-width: 10em; }
+.final { max-width: 38em; margin: clamp(150px, 24vh, 230px) 0 0; }
+.final p { margin-top: 20px; }
+.download.big { font-size: clamp(21px, 2.3vw, 34px); padding: .8em 1.7em; }
+footer { margin-top: 18vh; font-size: 15px; line-height: 1.6; }
+footer nav { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+footer a { padding: 8px 0; }
+footer p { max-width: 62em; margin-top: 12px; }
+
+/* ── the cat ── */
+#cat { --s: 132px; position: fixed; left: 0; top: 0; z-index: 4; width: var(--s); height: var(--s); background: url("img/omen-cat.webp") 0 0 / 800% 600%; touch-action: none; cursor: grab; transform: translate(-300px, 0); transition: opacity .4s; -webkit-user-select: none; user-select: none; }
+#cat.held { cursor: grabbing; }
+[data-tone="night"] #cat { filter: brightness(1.55); }   /* a dark cat on a dark night */
+[data-alone] #cat { opacity: 0; pointer-events: none; }
+
+/* ── top bar: no strip of its own. A haze in the sky's colour melts the page away behind it, and the whole bar
+   fades out slowly on the way down the page and comes back on the way up (main.js sets data-gone). ── */
+#bar { position: fixed; inset: 0 0 auto; z-index: 5; height: var(--bar); padding: 0 var(--gutter); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; font-size: 16px; pointer-events: none; transition: opacity .35s; }
+#bar::before { content: ""; position: absolute; inset: 0 0 -56px; z-index: -1; background: linear-gradient(var(--haze) 52%, transparent); transition: opacity .6s; }
+[data-at="top"] #bar::before { opacity: 0; }
+#bar a, #bar button { pointer-events: auto; }
+[data-gone] #bar:not(:focus-within) { opacity: 0; transition: opacity 1.6s ease-out; }
+[data-gone] #bar:not(:focus-within) :is(a, button) { pointer-events: none; }
+.home { justify-self: start; display: grid; place-items: center; width: 44px; height: 44px; margin-left: -8px; }
+.apps { display: flex; }
+.apps a { padding: 10px 15px; text-decoration: none; }
+.apps a:hover, .apps a[aria-current], #pause:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .4em; }
+.side { justify-self: end; display: flex; align-items: center; gap: 18px; white-space: nowrap; }
+#pause { min-height: 44px; min-width: 52px; }
+.side .download { padding: 7px 16px; background: var(--blossom); color: var(--plum); }
+.side .download:hover { background: #ffc9dd; }
+[data-at="top"] .side .download { display: none; }   /* the opening has its own */
+
+@media (max-width: 860px) {
+  .apps { display: none; }
+  #bar { grid-template-columns: auto 1fr; }
+  #cat { --s: 104px; }
+  #top { grid-template-columns: 1fr; grid-template-rows: auto; align-content: start; }
+  .name { grid-column: 1; grid-row: auto; writing-mode: horizontal-tb; align-items: center; margin-top: 40px; }
+  .name b { flex: none; font-size: 52px; writing-mode: vertical-rl; }
+  .after, #pets .say, #power .say, #clock-scene .say { grid-template-columns: 1fr; }
+  #pets h2 { grid-row: auto; }
+  #pets figure { width: calc(100% + var(--gutter)); }
+  #plug { overflow-x: clip; }
+  #plug svg { height: 200px; overflow: visible; transform: translateX(-30vw); }   /* bring the socket into a narrow view */
+  .word { top: auto; bottom: -6px; right: auto; left: var(--gutter); transform: none; }
+  #plug { margin-bottom: 40px; }
+  #rest dl { columns: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; }
+}
