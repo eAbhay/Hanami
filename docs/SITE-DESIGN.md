@@ -5,7 +5,7 @@ The rules the website (`site/`) is built and reviewed against. Read this before 
 ## The idea
 
 **The page is a Hanami desktop, not a page about one.** The sky is the app's real built-in scenes, the petals are the real
-particle engine, the clock is the real screensaver clock and the cat is a real pet pack. Scrolling takes you through one day:
+particle engine, the clock is the real screensaver clock and the pets are real pet packs. Scrolling takes you through one day:
 dawn, dusk, night, and dawn again at the download. A feature is shown by letting it happen to the page.
 
 ## Leave out
@@ -36,7 +36,8 @@ Each of these is a common mark of a generated page. The percentages are from a c
 - [ ] **Vary density.** A nearly empty screen (the clock) next to a dense one (the details). Empty space is a decision
 - [ ] **Each section has its own layout,** decided by its content
 - [ ] **Honest copy:** Windows 11 only, unsigned exe, what it sends. Say it before the visitor finds out
-- [ ] **Small rewards** for people who poke at things: throw the cat, drag the clock, pull the plug
+- [ ] **Small rewards** for people who poke at things: shake the tree, throw the pets, drag the clock, pull the plug
+- [ ] **Colour in the scenery, not the chrome.** The cherry trees open and close the page; controls stay plain and pink
 
 ## Quality floor
 
@@ -45,7 +46,8 @@ Each of these is a common mark of a generated page. The percentages are from a c
 - [ ] Text contrast at least 4.5:1 over every sky it can sit on (3:1 for headline-size type)
 - [ ] Keyboard reachable, visible focus, real buttons and links
 - [ ] Animation stops when the tab is hidden; only visible scenes run
-- [ ] No copyrighted wallpapers. The cat is credited as fan art
+- [ ] No copyrighted wallpapers. The pets are credited as fan art
+- [ ] A visitor's own picture stays in their browser (object URL); it is never uploaded
 
 ## Sources
 

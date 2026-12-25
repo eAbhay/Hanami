@@ -21,10 +21,11 @@ const FOOT = { dangle: 188 / 256 };
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[(Math.random() * a.length) | 0];
 
-export function startCat({ el, moving, at }) {
+// Returns a function that takes the pet off the page.
+export function startCat({ el, moving, at, x = innerWidth * 0.72 }) {
   const ledges = [...document.querySelectorAll("[data-ledge]")];
-  const cat = { x: innerWidth * 0.72, y: -20, vx: 0, vy: 0, dir: -1, clip: "fall", t: 0, left: 9, on: null, wall: 0 };
-  let size = 132, held = null, last = 0, floor = innerHeight, place = null;
+  const cat = { x, y: -20, vx: 0, vy: 0, dir: -1, clip: "fall", t: 0, left: 9, on: null, wall: 0 };
+  let size = 132, held = null, last = 0, floor = innerHeight, place = null, gone = false;
 
   const play = (clip, secs) => {
     if (cat.clip !== clip) cat.t = 0;
@@ -129,6 +130,7 @@ export function startCat({ el, moving, at }) {
   function measure() { size = el.offsetWidth; floor = innerHeight; }
 
   function loop(ts) {
+    if (gone) return;
     requestAnimationFrame(loop);
     const dt = Math.min(0.05, (ts - last) / 1000 || 0);
     last = ts;
@@ -183,4 +185,5 @@ export function startCat({ el, moving, at }) {
   measure();
   if (!moving()) { cat.y = floor; play("sit", 2); }
   requestAnimationFrame(loop);
+  return () => { gone = true; el.remove(); };
 }

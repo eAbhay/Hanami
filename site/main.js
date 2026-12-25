@@ -4,6 +4,8 @@ import { createScene } from "./web/wallpaper/scenes.js";
 import { EffectsEngine, PRESET_DEFAULTS } from "./web/shared/effects.js";
 import { mountClock } from "./web/wallpaper/clock.js";
 import { startCat } from "./cat.js";
+import { paintTree } from "./tree.js";
+import { startDesk } from "./desk.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -13,7 +15,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 // ── what is showing, and whether it moves ──
 const sections = $$("main > section");
 const state = { at: null, sky: "dawn", fx: "sakura", manner: "repel", paused: calm.matches, unplugged: false };
-const weather = { sky: "dawn", fx: "sakura" };   // what the visitor picked; applies while the effects section is on screen
+const weather = { sky: "dawn", fx: "sakura", density: 1, size: 1, wind: 0 };   // what the visitor picked; applies while the effects section is on screen
 const moving = () => !state.paused && !state.unplugged && !document.hidden;
 
 const scenes = {};
@@ -28,6 +30,7 @@ const effectConfig = () => ({
   clickBurst: true,
   // sparser behind the page's longest text
   density: state.at?.id === "rest" ? 0.35 : innerWidth < 700 ? 1.6 : PRESET_DEFAULTS[state.fx].density,
+  ...(state.at?.id === "weather" && { density: weather.density, size: weather.size, wind: weather.wind }),
 });
 const engine = new EffectsEngine($("#fx"), { ...PRESET_DEFAULTS.sakura, clickBurst: true });
 
@@ -41,6 +44,9 @@ function applyMotion() {
     else s.scene.stop();
   }
   go ? engine.start() : engine.stop();
+  root.toggleAttribute("data-still", !go);
+  const film = $("#own video");
+  if (film) go && state.at?.id === "yours" ? film.play().catch(() => {}) : film.pause();
 }
 
 function show(sky, fx) {
@@ -69,6 +75,7 @@ function locate() {
   if (at.id !== "power" && state.unplugged) setUnplugged(false);
   const { sky, fx } = at.id === "weather" ? weather : at.dataset;
   show(sky, fx);
+  if ($("#own video")) applyMotion();
 }
 let queued = false, lastY = scrollY;
 addEventListener("scroll", () => {
@@ -94,17 +101,61 @@ addEventListener("pointermove", (e) => engine.setPointer(e.clientX, e.clientY, t
 addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") release(); });
 addEventListener("pointercancel", release);
 document.addEventListener("pointerleave", release);
-addEventListener("click", (e) => { if (!e.target.closest("a, button, .window")) engine.click(e.clientX, e.clientY); });
+addEventListener("click", (e) => { if (!e.target.closest("a, button, label, input, .window")) engine.click(e.clientX, e.clientY); });
 
 // ── effects ──
 const press = (group, on) => { for (const b of $$("button", group)) b.setAttribute("aria-pressed", String(b === on)); };
 $("#effects").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
-  press(e.currentTarget, b);
   Object.assign(weather, { sky: b.dataset.on, fx: b.dataset.effect });
-  show(weather.sky, weather.fx);
+  syncMix();
 });
+const mixers = ["density", "size", "wind"].map((k) => [k, $(`#mix-${k}`)]);
+function syncMix() {   // controls follow `weather`, then the page does
+  press($("#effects"), $(`[data-effect="${weather.fx}"]`));
+  press($("#skies"), $(`[data-sky-pick="${weather.sky}"]`));
+  for (const [k, input] of mixers) input.value = weather[k];
+  show(weather.sky, weather.fx);
+}
+$("#skies").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b) { weather.sky = b.dataset.skyPick; syncMix(); }
+});
+for (const [k, input] of mixers) input.addEventListener("input", () => { weather[k] = Number(input.value); engine.setConfig(effectConfig()); });
+const oneOf = (list) => list[(Math.random() * list.length) | 0];
+$("#surprise").addEventListener("click", () => {
+  const between = (a, b) => Math.round((a + Math.random() * (b - a)) * 10) / 10;
+  const others = $$("#effects button").map((b) => b.dataset.effect).filter((f) => f !== weather.fx);
+  Object.assign(weather, { fx: oneOf(others), sky: oneOf(["dawn", "twilight", "night"]), density: between(0.6, 2.6), size: between(0.7, 1.8), wind: between(-0.8, 0.8) });
+  syncMix();
+});
+$("#mix").addEventListener("submit", (e) => e.preventDefault());
+
+// ── the visitor's own picture: an object URL, nothing leaves the page ──
+let ownUrl = null;
+function setOwn(file) {
+  const kind = file?.type.split("/")[0];
+  if (file && kind !== "image" && kind !== "video") { $("#ownnote").textContent = "That isn’t a photo or video."; return; }
+  if (ownUrl) URL.revokeObjectURL(ownUrl);
+  ownUrl = file ? URL.createObjectURL(file) : null;
+  $("#own").replaceChildren();
+  root.toggleAttribute("data-own", !!file);
+  $("#unown").hidden = !file;
+  $("#ownnote").textContent = "";
+  if (!file) return;
+  const el = document.createElement(kind === "video" ? "video" : "img");
+  if (kind === "video") Object.assign(el, { muted: true, loop: true, playsInline: true }); else el.alt = "";
+  el.onerror = () => { setOwn(null); $("#ownnote").textContent = "Your browser can’t open that file."; };
+  el.src = ownUrl;
+  $("#own").append(el);
+  $("#yours").scrollIntoView();
+  applyMotion();
+}
+$("#file").addEventListener("change", (e) => { if (e.target.files[0]) setOwn(e.target.files[0]); e.target.value = ""; });
+$("#unown").addEventListener("click", () => setOwn(null));
+addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
+addEventListener("drop", (e) => { const f = e.dataTransfer?.files[0]; if (f) { e.preventDefault(); setOwn(f); } });
 $("#manners").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
@@ -188,6 +239,8 @@ fetch("https://api.github.com/repos/eAbhay/Hanami/releases/latest")
   .then((r) => {
     const exe = r.assets.find((a) => a.name === "Hanami.exe");
     if (!exe) return;
+    const news = /\*\*(.+?)\*\*/.exec(r.body ?? "")?.[1];   // the changelog section opens with a bold summary line
+    if (news) { $("#news").textContent = `New in ${r.tag_name.replace(/^v/, "")}: ${news}`; $("#news").hidden = false; }
     for (const el of $$("[data-release]")) el.textContent = `Version ${r.tag_name.replace(/^v/, "")}, ${Math.round(exe.size / 1e6)} MB.`;
   })
   .catch(() => {});
@@ -197,8 +250,65 @@ $("#other-os").hidden = /Windows/.test(navigator.userAgent);
 let sized = 0;
 addEventListener("resize", () => {
   clearTimeout(sized);
-  sized = setTimeout(() => { for (const s of Object.values(scenes)) s.scene?.resize(); setClock(); locate(); }, 120);
+  sized = setTimeout(() => { tree(); for (const s of Object.values(scenes)) s.scene?.resize(); setClock(); locate(); }, 120);
 });
 locate();
 setPaused(state.paused);
-startCat({ el: $("#cat"), moving, at: () => state.at?.id });
+
+// ── the cherry trees: click one (or the sky under it) for a shake of petals ──
+const tree = () => { for (const t of $$(".tree")) paintTree($$("canvas", t), Number(t.dataset.seed) || undefined); };
+tree();
+for (const el of $$(".tree")) el.parentElement.addEventListener("click", (e) => {
+  const r = el.getBoundingClientRect();
+  if (e.target.closest("a") || e.clientX < r.left || e.clientY < r.top || !moving()) return;
+  el.animate([0, -0.9, 0.7, -0.4, 0.2, 0].map((d) => ({ transform: `rotate(${d}deg)` })), { duration: 900, easing: "ease-out" });
+  for (let i = 0; i < 7; i++) setTimeout(() => engine.click(r.left + r.width * (0.15 + Math.random() * 0.75), r.top + r.height * (0.08 + Math.random() * 0.35)), i * 70);
+});
+
+// ── depth: the sky leans a little with the mouse, the tree a little more ──
+addEventListener("pointermove", (e) => {
+  if (e.pointerType !== "mouse" || calm.matches || !moving()) return;
+  root.style.setProperty("--lean-x", (e.clientX / innerWidth - 0.5).toFixed(3));
+  root.style.setProperty("--lean-y", (e.clientY / innerHeight - 0.5).toFixed(3));
+}, { passive: true });
+
+// ── one gust as the page opens ──
+if (moving() && scrollY < 80) {
+  let touched = false;
+  addEventListener("pointermove", () => { touched = true; }, { once: true });
+  const from = performance.now() + 700;
+  const blow = (t) => {
+    if (touched || !moving()) return;
+    const k = (t - from) / 1300;
+    if (k > 1) return release();
+    if (k > 0) engine.setPointer(innerWidth * (1.05 - 1.1 * k), innerHeight * (0.3 + 0.3 * Math.sin(k * 3)), true);
+    requestAnimationFrame(blow);
+  };
+  requestAnimationFrame(blow);
+}
+
+// ── pets: one lives here, up to eight can visit ──
+const PETS = [["Omen Cat", "omen-cat"], ["Sage", "sage"], ["Yoru", "yoru"], ["Neon", "neon"]];
+const pets = [];
+function callPet(x) {
+  const [name, file] = PETS[pets.length % PETS.length];
+  const el = document.createElement("button");
+  el.className = `pet ${file}`;
+  el.style.backgroundImage = `url("img/${file}.webp")`;
+  el.setAttribute("aria-label", `${name}. Press to make it wave.`);
+  $("#petlayer").append(el);
+  pets.push(startCat({ el, moving, x, at: () => state.at?.id }));
+  $("#call").disabled = pets.length >= 8;
+  $("#home").hidden = pets.length < 2;
+  $("#petcount").textContent = pets.length >= 8 ? "Eight is the limit, in the app too." : "";
+}
+callPet();
+$("#call").addEventListener("click", () => callPet(innerWidth * (0.12 + Math.random() * 0.76)));
+$("#home").addEventListener("click", () => {
+  while (pets.length > 1) pets.pop()();
+  $("#call").disabled = false;
+  $("#home").hidden = true;
+  $("#petcount").textContent = "";
+});
+
+startDesk($("#desk"), moving);
